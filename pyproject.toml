@@ -46,7 +46,7 @@ select = ["E", "W", "F", "I", "UP", "B", "D"]
 convention = "google"
 
 [tool.ruff.lint.per-file-ignores]
-"notebooks/**/*.ipynb" = ["D"]
+"notebooks/**/*.ipynb" = ["D", "E501"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
