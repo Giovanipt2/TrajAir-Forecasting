@@ -1,17 +1,53 @@
 [project]
 name = "trajair-forecasting"
 version = "0.1.0"
-description = "Add your description here"
+description = "Aircraft trajectory forecasting around a non-towered airport (TrajAir, KBTP): a model ladder from constant velocity to GRU and Transformer encoders."
 readme = "README.md"
 authors = [
-    { name = "Giovani Mambrim Leme", email = "giovanimambrimleme.@gmail.com" }
+    { name = "Giovani Mambrim Leme", email = "giovanimambrimleme@gmail.com" }
 ]
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "joblib>=1.6.0",
+    "lightgbm>=4.7.0",
+    "matplotlib>=3.11.2",
+    "numpy>=2.5.5",
+    "optuna>=5.1.0",
+    "pandas>=3.1.1",
+    "plotly>=7.2.0",
+    "pyarrow>=26.0.1",
+    "pyyaml>=6.0.4",
+    "scikit-learn>=1.9.1",
+    "streamlit>=1.67.0",
+    "torch>=2.15.0",
+]
 
 [project.scripts]
-trajair-forecasting = "trajair_forecasting:main"
+trajair = "trajair_forecasting.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.13.0,<0.14.0"]
 build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "ipykernel>=7.4.0",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "UP", "B", "D"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.per-file-ignores]
+"notebooks/**/*.ipynb" = ["D"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["-ra", "--strict-markers"]

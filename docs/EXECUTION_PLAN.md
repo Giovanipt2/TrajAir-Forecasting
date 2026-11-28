@@ -280,7 +280,7 @@ Rules:
 
 ## Phase 0: Foundations (28–29 Nov)
 
-### [ ] 0.1 Environment and dependencies
+### [x] 0.1 Environment and dependencies
 
 - **Goal:** a reproducible environment for every member and the container.
 - **Do:**
@@ -752,4 +752,7 @@ Append-only. Date · decision · why.
 - 2026-11-28 · No TensorBoard; own file-based registry; smart checkpointer (skip / resume / conflict); evaluation always on `best.pt`; automatic device detection; model-selective CLI · more control, works across three machines without duplicated runs.
 - 2026-11-28 · Optuna: one study per model, then 3 final seeds with the best configuration · tuning per seed would triple the cost and mix tuning with training variance.
 - 2026-11-28 · Git keeps small run files + networks' `best.pt`; predictions, `last.pt` and classical models stay local · share what matters without bloating the repository.
+- 2026-11-28 · Ruff rules E, W, F, I, UP, B, D (Google docstring convention), line length 100 · catch common bugs and import order early; every module, class and function is documented.
+- 2026-11-28 · `ipykernel` added as a dev dependency · needed to run `notebooks/01_eda.ipynb` (step 1.2).
+- 2026-11-28 · Placeholder `cli.py` created in step 0.1 · keeps the `trajair` entry point importable until step 0.8 replaces it.
 - _(next: EDA decisions D-ground, D-alt, D-noise, D-traffic; ablation model choice; test unlock dates)_
