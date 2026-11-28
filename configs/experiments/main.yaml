@@ -1,0 +1,6 @@
+# Main comparison: the seven models on the main data protocol (EXECUTION_PLAN §4.2).
+name: main
+models: [constant_velocity, ridge, knn, lightgbm, mlp, gru, transformer]
+seeds: [1, 2, 3]            # deterministic models (physics, classical) only run seed 1
+test_unlocked: false        # human decision only, recorded in Appendix D (§4.6)
+overrides: {}

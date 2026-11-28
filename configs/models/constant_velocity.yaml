@@ -1,0 +1,5 @@
+# Constant velocity: velocity = mean of the last k displacements (step 1.4).
+# k is chosen on validation from {1, 2, 3, 5} by `trajair tune` (Appendix A).
+family: physics
+params:
+  k: 1
