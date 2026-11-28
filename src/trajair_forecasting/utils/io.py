@@ -45,6 +45,16 @@ def _atomic_write(path: Path, write: Callable[[BinaryIO], None]) -> None:
         raise
 
 
+def atomic_write_bytes(path: Path, data: bytes) -> None:
+    """Write a binary file atomically (for example a PNG figure or a Parquet table).
+
+    Args:
+        path: Target file.
+        data: Full content of the file.
+    """
+    _atomic_write(path, lambda handle: handle.write(data))
+
+
 def atomic_write_text(path: Path, text: str) -> None:
     """Write a UTF-8 text file atomically.
 
@@ -52,7 +62,7 @@ def atomic_write_text(path: Path, text: str) -> None:
         path: Target file.
         text: Full content of the file.
     """
-    _atomic_write(path, lambda handle: handle.write(text.encode("utf-8")))
+    atomic_write_bytes(path, text.encode("utf-8"))
 
 
 def _json_default(value: Any) -> Any:

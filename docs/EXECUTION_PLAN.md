@@ -338,7 +338,7 @@ Rules:
   - atomic writes leave no partial file when interrupted (simulate by raising mid-write);
   - `get_device("cpu")` returns CPU.
 
-### [ ] 0.5 Run registry
+### [x] 0.5 Run registry
 
 - **Goal:** the `RunRecord` object every training path uses (section 4.4).
 - **Do:**
@@ -763,4 +763,6 @@ Append-only. Date · decision · why.
 - 2026-11-28 · `PYTORCH_ENABLE_MPS_FALLBACK=1` is set when the package is imported · PyTorch reads it at `import torch`, so setting it later has no effect.
 - 2026-11-28 · `append_csv_row` rewrites the CSV atomically instead of appending in place · §4.5 requires every CSV write to be atomic; history files hold at most a few hundred rows.
 - 2026-11-28 · `git_info` and `machine_info` live in `utils/env.py`; `machine` is the processor and system (e.g. "Apple M5 Pro (arm64, macOS-27.2.1)"), never the host name; `git_dirty` ignores untracked files · `meta.json` is committed and host names often contain a person's name; new run folders must not mark the code as modified.
+- 2026-11-28 · `RunRecord(...)` starts a new run and refuses an existing folder unless `overwrite=True` (passed only by the checkpointer for "restart" and `--force`); `load_run` opens a run without modifying it · a second start can never mix two histories or silently edit a completed run.
+- 2026-11-28 · `meta.json` has a fixed key list (§4.4 plus `trial_number` from 2.3), every key present from the start (`null` until filled), unknown keys refused; writing test metrics stamps `test_evaluated_at`; `RunRecord.log` writes `train.log` · same typo protection as the configs; the test evaluation time can never be forgotten.
 - _(next: EDA decisions D-ground, D-alt, D-noise, D-traffic; ablation model choice; test unlock dates)_
