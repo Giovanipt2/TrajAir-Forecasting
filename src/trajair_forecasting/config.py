@@ -43,6 +43,9 @@ FEATURE_GROUPS: tuple[str, ...] = ("dpos", "pos", "wind")
 OPTIMIZERS: tuple[str, ...] = ("adamw",)
 """Supported optimizers."""
 
+GROUND_RULES: tuple[str, ...] = ("whole_window",)
+"""Ground-filter rules: ``whole_window`` drops a window whose every point is on the ground."""
+
 MODEL_FILE_KEYS: tuple[str, ...] = ("family", "params", "train", "data")
 """Top-level keys allowed in ``configs/models/<model>.yaml``."""
 
@@ -68,8 +71,9 @@ class DataConfig:
         val_fraction: Share of the scenes of each week's train folder used for validation.
         split_seed: Seed of the random scene draw for the validation split.
         features: Input feature groups, a subset of ``FEATURE_GROUPS``.
-        ground_filter: Rule that removes ground windows (D-ground), ``None`` until decided.
-        traffic_radius_km: Radius defining "with traffic" (D-traffic), ``None`` until decided.
+        ground_filter: Rule that removes ground windows (D-ground): ``rule`` and
+            ``max_speed_mps``; ``None`` for no filter.
+        traffic_radius_km: Radius defining "with traffic" (D-traffic), ``None`` if undecided.
         neighbor_features: Whether to add the nearest-aircraft features (8 -> 13 per step).
     """
 
@@ -108,6 +112,8 @@ class DataConfig:
             raise ConfigError(f"val_fraction must be in (0, 1), got {self.val_fraction}")
         if self.traffic_radius_km is not None and self.traffic_radius_km <= 0:
             raise ConfigError(f"traffic_radius_km must be positive, got {self.traffic_radius_km}")
+        if self.ground_filter is not None:
+            _check_ground_filter(self.ground_filter)
 
 
 @dataclass(frozen=True)
@@ -289,6 +295,22 @@ def load_experiment_config(
     return config
 
 
+def load_data_config(config_dir: Path = DEFAULT_CONFIG_DIR) -> DataConfig:
+    """Load and validate ``<config_dir>/data.yaml`` alone (the base data protocol).
+
+    Args:
+        config_dir: Configuration folder.
+
+    Returns:
+        The validated data configuration, without model or experiment overrides.
+
+    Raises:
+        ConfigError: If the file is missing or invalid.
+    """
+    path = config_dir / "data.yaml"
+    return _with_context(str(path), _build, DataConfig, _read_yaml(path), "")
+
+
 def load_run_config(
     experiment: str, model: str, seed: int, config_dir: Path = DEFAULT_CONFIG_DIR
 ) -> RunConfig:
@@ -409,6 +431,27 @@ def _check_subset(name: str, values: list[str], allowed: tuple[str, ...]) -> Non
             f"{name} must be a non-empty list without duplicates taken from {list(allowed)}, "
             f"got {values}"
         )
+
+
+def _check_ground_filter(ground_filter: dict[str, Any]) -> None:
+    """Check the ``ground_filter`` mapping of the data configuration.
+
+    Args:
+        ground_filter: Mapping with exactly ``rule`` (one of ``GROUND_RULES``) and a positive
+            ``max_speed_mps``.
+
+    Raises:
+        ConfigError: If a key is missing or unknown, the rule is unknown, or the speed is not
+            a positive number.
+    """
+    expected = {"rule", "max_speed_mps"}
+    if set(ground_filter) != expected:
+        raise ConfigError(f"ground_filter must have exactly the keys {sorted(expected)}")
+    if ground_filter["rule"] not in GROUND_RULES:
+        raise ConfigError(f"ground_filter.rule must be one of {list(GROUND_RULES)}")
+    speed = ground_filter["max_speed_mps"]
+    if isinstance(speed, bool) or not isinstance(speed, int | float) or speed <= 0:
+        raise ConfigError("ground_filter.max_speed_mps must be a positive number")
 
 
 def _read_yaml(path: Path) -> dict[str, Any]:

@@ -203,6 +203,7 @@ Two decisions will be taken from this exploration, before any training:
 - **A 5 km cylinder.** Tracks start and end at its edge, not necessarily at take-off or landing.
 - **Coarse wind.** It changes only when a new weather report is issued, so it is nearly constant within a window.
 - **Interpolated gaps.** Missing data of up to 60 s were filled with straight lines.
+- **Barometric altitude.** `z` is the transponder's pressure altitude, computed with the standard pressure setting, so its ground level moves with the day's air pressure (by about 240 m across our days). We use it as given, like the published work: targets and metrics are offsets and are not affected, only the absolute `z` input is blurred. Correcting it with the METAR altimeter setting is future work (`docs/EDA_FINDINGS.md`, EDA-4).
 - **No intent information.** No aircraft type, radio calls or flight plan.
 - **An "easy" official test.** Test scenes come from the same days as training scenes (same weather, same runway in use). Generalisation across months is a harder question (optional extension in section 4).
 
@@ -219,7 +220,7 @@ Every model solves exactly the same task: read one window of 11 seconds and outp
 | Final prediction | 12 × 3 | absolute positions in km: last observed position + predicted offsets |
 | Classical models (Ridge, k-NN, LightGBM) and the MLP | flat vector → 36 | the same window flattened into one row (they do not "see" order), the same 36 output numbers |
 
-All inputs and targets are standardised (mean 0, standard deviation 1) using statistics computed on the training set only.
+All inputs are standardised (mean 0, standard deviation 1) using statistics computed on the training set only. The targets stay as offsets in km, without standardisation, as in the TrajAirNet code: they are already of order 1, and dividing every output by the same constant would not change what the networks learn, whereas a separate scale per output would make a 1 km error at 10 s weigh about 70 times more than at 120 s, against the metrics (ADE, FDE).
 
 ### 3.2 The design choices behind this input and output
 
@@ -309,7 +310,7 @@ Two lessons for our design:
 The technical setup is defined in [EXECUTION_PLAN.md](EXECUTION_PLAN.md). These are the principles every model follows.
 
 - **Same data for everyone:** same training windows (skip = 5), same validation scenes, same test windows.
-- **Same objective for the networks:** mean squared error (MSE) on the standardised offsets.
+- **Same objective for the networks:** mean squared error (MSE) on the offsets in km (standardised inputs, unscaled targets).
 - **Tuning without touching the test set.** Hyperparameters are chosen on validation only, with Optuna (an automatic search library): 20 configurations per network. Each configuration is scored on the pooled validation set, which mixes the four months, so the chosen setup does not depend on a single week. Classical models get an equivalent search (Ridge's penalty, the number of neighbours, LightGBM's tree settings).
 - **Luck is measured, not ignored.** Each network is trained with 3 random seeds, all with the same tuned configuration, and we report mean ± standard deviation. If two models differ by less than this spread, we call it a tie.
 - **Training is visible.** Training stops when validation error stops improving (early stopping). Everything is logged by our own lightweight tracking code in plain files (CSV and JSON): every metric at every epoch, for training and validation, and, every 5 epochs, a figure of the predictions on 4 fixed validation flights, so we can literally watch a network learn to turn. Training can be interrupted and resumed at any point, and evaluation always uses the best checkpoint, never the last one.
@@ -406,6 +407,7 @@ These come out of the design itself and are worth stating explicitly:
 - **Accuracy vs. cost:** whether a small model is "good enough" for a real-time alert system.
 - **The cost of ignoring interactions,** measured with the alone / with-traffic split and ablation 4.
 - **A data discrepancy:** the dataset page says cubic interpolation, the released code uses linear.
+- **Barometric altitude:** what it is, how much its ground level moves between days, why targets and metrics are unaffected, and the altimeter correction (checked against the published pattern altitude) as future work.
 - **A written hypothesis, not tested:** generating the 12 points one at a time (autoregressive decoding) is unlikely to beat predicting them all at once here, because errors accumulate and the literature points the other way.
 
 ## 5. How the project covers the professor's requirements

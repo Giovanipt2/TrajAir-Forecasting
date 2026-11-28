@@ -67,7 +67,9 @@ Share of windows removed (skip 1):
 3. **The gain is uncertain, the cost is not**: a correction adds inferred days (with one ambiguity) and an estimated ground level to the data protocol.
 4. **The ground rule does not need it** (EDA-3).
 
-The limitation goes into the report's dataset section; correcting `z` with the METAR altimeter setting is future work. In the notebook, the per-day ground level only defines a diagnostic height for the analyses, never a model input.
+The limitation goes into the report's dataset section. In the notebook, the per-day ground level only defines a diagnostic height for the analyses, never a model input.
+
+**Future work: correct `z` with the METAR altimeter setting.** The standard aeronautical correction, true altitude ≈ barometric altitude + (altimeter setting − 29.92 inHg) × 1,000 ft, uses no aircraft data and is available in real time (pilots get it from the airport's weather station). The raw files (`raw_data/`) keep the UTC time and the METAR of every report, including the altimeter setting (for example `A3002`). A check on our four weeks confirms the physics: the most common altitude of airborne traffic between 1,500 and 3,000 ft moves from 1,900 ft (as is) to 2,220 ft (corrected), against a published traffic-pattern altitude of 2,248 ft MSL (1,000 ft above the field); on days whose scene times were recovered reliably, stationary aircraft end up 22–32 ft from the field elevation (median). It was not applied because the processed scenes carry no time: recovering each scene's UTC time by aligning its aircraft with the raw records worked for some days but failed for others (11–50 % of the aircraft matched; ground errors from −224 to +1,515 ft), and doing it reliably would mean re-running part of the authors' preprocessing. A constant correction per scene (the METAR valid at the scene's start, which is causal) would leave the Δz inputs, the targets and the metrics unchanged; only the absolute `z` input would become cleaner.
 
 ## EDA-5 — How noisy are the positions? (D-noise)
 
