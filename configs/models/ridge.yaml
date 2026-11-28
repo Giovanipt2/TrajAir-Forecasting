@@ -1,0 +1,5 @@
+# Ridge regression on the 68 flattened features (step 1.5).
+# Initial value; `trajair tune` writes the best alpha of the grid 1e-3 ... 1e3 (Appendix A).
+family: classical
+params:
+  alpha: 1.0

@@ -314,7 +314,7 @@ Rules:
 - **Done when:** on a machine that already has the data, the command only reports "OK"; on an empty machine, it rebuilds `data/7daysN/processed_data/{train,test}`.
 - **Tests:** unit test of the check function on a tiny fake folder.
 
-### [ ] 0.3 Configuration system
+### [x] 0.3 Configuration system
 
 - **Goal:** one typed config per run, built from the three YAML layers.
 - **Do:**
@@ -757,4 +757,7 @@ Append-only. Date · decision · why.
 - 2026-11-28 · Placeholder `cli.py` created in step 0.1 · keeps the `trajair` entry point importable until step 0.8 replaces it.
 - 2026-11-28 · `.gitignore` pattern `data/` anchored to `/data/` · the unanchored pattern also ignored the `src/trajair_forecasting/data/` package.
 - 2026-11-28 · `download-data` wired into a minimal argparse CLI in step 0.2 (step 0.8 adds the other subcommands and common options) · the command the plan describes works from day one.
+- 2026-11-28 · `config_hash` covers only the `data`, `model` and `train` sections; the seed and the experiment bookkeeping (name, model list, seeds, `test_unlocked`, raw overrides) are excluded · otherwise unlocking the test set or adding a model to an experiment would put every existing run in conflict.
+- 2026-11-28 · Undecided EDA values (`ground_filter`, `traffic_radius_km`) are `null` with a `TBD_BY_EDA` comment in `configs/data.yaml` · config values are type-checked, so a placeholder string would be rejected; `grep TBD` still finds them.
+- 2026-11-28 · Phase 0 model defaults: params at the middle of the Appendix A search spaces, `lr: 1.0e-3`, other training values from step 2.1 · gives every model a runnable configuration before tuning (also the fallback of Appendix B).
 - _(next: EDA decisions D-ground, D-alt, D-noise, D-traffic; ablation model choice; test unlock dates)_

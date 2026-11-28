@@ -1,0 +1,15 @@
+# Data protocol shared by every model (EXECUTION_PLAN §4.2; PROJECT_PLAN §2-3).
+# Changing anything here changes the data protocol: update docs/EDA_FINDINGS.md and the
+# decision record (EXECUTION_PLAN Appendix D) in the same change.
+weeks: [7days1, 7days2, 7days3, 7days4]
+obs_len: 11                 # observed input steps (seconds t-10 ... t)
+pred_horizon: 120           # seconds ahead of the last target point
+pred_step: 10               # one target point every 10 s -> 12 points
+train_skip: 5               # seconds between consecutive training windows
+eval_skip: 1                # validation and test use every window
+val_fraction: 0.15          # share of the scenes of each week's train folder
+split_seed: 0
+features: [dpos, pos, wind] # dpos = (dx, dy, dz), pos = (x, y, z), wind = (along, across)
+ground_filter: null         # TBD_BY_EDA: D-ground rule (EDA-3, step 1.2)
+traffic_radius_km: null     # TBD_BY_EDA: D-traffic radius R (EDA-7, step 1.2)
+neighbor_features: false    # nearest-aircraft features (abl_neighbor): 8 -> 13 per step

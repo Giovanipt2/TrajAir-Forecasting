@@ -1,0 +1,20 @@
+# MLP on the flattened window (step 2.2).
+# Initial values (EXECUTION_PLAN 2.1 defaults; params at the middle of the Appendix A
+# search space); `trajair tune` writes the best Optuna trial.
+family: deep
+params:
+  num_layers: 2
+  hidden_size: 256
+  dropout: 0.1
+train:
+  optimizer: adamw
+  lr: 1.0e-3
+  weight_decay: 1.0e-4
+  batch_size: 256
+  max_epochs: 200
+  patience: 15              # early stopping on validation ADE
+  grad_clip: 1.0
+  scheduler:
+    warmup_epochs: 3
+    plateau_factor: 0.5     # ReduceLROnPlateau on validation ADE
+    plateau_patience: 5
