@@ -126,7 +126,7 @@ Three layers, merged in this order (later wins):
 2. `configs/models/<model>.yaml`: architecture + training settings of one model.
 3. `configs/experiments/<experiment>.yaml`: which models and seeds to run, and overrides (for example, `abl_wind` sets `data.features` without wind).
 
-The merged result is a typed `RunConfig` dataclass, written in full to each run's `config.yaml`. Its **config hash** (sha256 of the canonical YAML, seed excluded) identifies "the same configuration".
+The merged result is a typed `RunConfig` dataclass, written in full to each run's `config.yaml`. Its **config hash** (sha256 of the canonical YAML of the `data`, `model` and `train` sections; the seed and the experiment bookkeeping — name, model list, seeds, `test_unlocked` — are excluded) identifies "the same configuration".
 
 ```yaml
 # configs/data.yaml (illustrative)
@@ -327,7 +327,7 @@ Rules:
   - hash stable across runs and independent of the seed;
   - unknown key raises.
 
-### [ ] 0.4 Device, seeding and I/O utilities
+### [x] 0.4 Device, seeding and I/O utilities
 
 - **Do:**
   - `get_device(pref)`;
@@ -760,4 +760,7 @@ Append-only. Date · decision · why.
 - 2026-11-28 · `config_hash` covers only the `data`, `model` and `train` sections; the seed and the experiment bookkeeping (name, model list, seeds, `test_unlocked`, raw overrides) are excluded · otherwise unlocking the test set or adding a model to an experiment would put every existing run in conflict.
 - 2026-11-28 · Undecided EDA values (`ground_filter`, `traffic_radius_km`) are `null` with a `TBD_BY_EDA` comment in `configs/data.yaml` · config values are type-checked, so a placeholder string would be rejected; `grep TBD` still finds them.
 - 2026-11-28 · Phase 0 model defaults: params at the middle of the Appendix A search spaces, `lr: 1.0e-3`, other training values from step 2.1 · gives every model a runnable configuration before tuning (also the fallback of Appendix B).
+- 2026-11-28 · `PYTORCH_ENABLE_MPS_FALLBACK=1` is set when the package is imported · PyTorch reads it at `import torch`, so setting it later has no effect.
+- 2026-11-28 · `append_csv_row` rewrites the CSV atomically instead of appending in place · §4.5 requires every CSV write to be atomic; history files hold at most a few hundred rows.
+- 2026-11-28 · `git_info` and `machine_info` live in `utils/env.py`; `machine` is the processor and system (e.g. "Apple M5 Pro (arm64, macOS-27.2.1)"), never the host name; `git_dirty` ignores untracked files · `meta.json` is committed and host names often contain a person's name; new run folders must not mark the code as modified.
 - _(next: EDA decisions D-ground, D-alt, D-noise, D-traffic; ablation model choice; test unlock dates)_
