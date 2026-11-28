@@ -150,7 +150,7 @@ This is the example published by the authors.
 
 | Column | Type | Unit | Meaning | How we use it |
 | --- | --- | --- | --- | --- |
-| Frame | integer, time index | seconds since the scene started (1 Hz) | the scene's clock | to build windows; never a model input |
+| Frame | integer, time index | seconds (1 Hz); the clock does not restart at each scene, so only differences matter | the scene's clock | to build windows; never a model input |
 | Aircraft ID | identifier | — | which aircraft. It is very likely the aircraft's 24-bit ICAO address written in decimal (10620674 = A20F02 in hexadecimal) | to separate tracks; never a model input, or the model would memorise specific planes |
 | x | continuous | km | position along the runway | model input |
 | y | continuous | km | position across the runway | model input |
@@ -158,17 +158,18 @@ This is the example published by the authors.
 | windx | continuous, piecewise constant | m/s | wind along the runway | model input (and tested without it) |
 | windy | continuous, piecewise constant | m/s | wind across the runway | model input (and tested without it) |
 
-### Three words to keep apart: scene, track, window
+### Four words to keep apart: scene, track, segment, window
 
 - **Scene (one file).** A continuous period with at least one aircraft in the area. The authors' code starts a new file whenever more than 1 second passes with no aircraft at all. A scene may contain one aircraft or several, entering and leaving at different times. Two scenes never overlap in time.
 - **Track.** The sequence of positions of one aircraft inside one scene. Tracks have different lengths: an aircraft appears when it enters the 5 km area and disappears when it leaves or lands.
-- **Window (one training example).** One aircraft at one moment t. It covers 131 seconds:
-  - the 11 observed seconds (t−10 to t), which are the input;
+- **Segment.** A stretch of consecutive seconds of a track. An aircraft can disappear for a while and reappear in the same scene (a gap); each gap cuts its track into one more segment. Example: an aircraft present from second 0 to 400 and again from 521 to 900 is one track and two segments. The training folders hold 1,441 tracks and 1,778 segments.
+- **Window (one training example).** One aircraft at one moment t, always inside a single segment. It needs 132 consecutive seconds (t−11 to t+120):
+  - the 11 input steps (t−10 to t); each carries the displacement since the previous second, so the first one also needs the position at t−11;
   - the next 120 seconds, of which we keep one point every 10 s (12 points), which are the target.
 
-**How many windows does a track give?** We slide the window along the track. The **skip** is how many seconds we move between two consecutive windows. An aircraft present for 300 s gives 300 − 131 + 1 = 170 windows with skip = 1, or 34 with skip = 5. An aircraft present for less than 131 s gives none.
+**How many windows does a segment give?** We slide the window along the segment; it never crosses a gap, otherwise a "one-second displacement" would really span the whole gap. The **skip** is how many seconds we move between two consecutive windows. A segment of 300 s gives 300 − 132 + 1 = 169 windows with skip = 1, or 34 with skip = 5. A segment shorter than 132 s gives none.
 
-**We train every model with skip = 5, and validate and test with skip = 1.** Our data exploration shows why: the information is in the number of tracks (289 to 752 per week in the training folders), not in near-identical windows one second apart. At the median speed of about 35 m/s, windows 5 s apart are still ~175 m apart and cover every phase of every flight, while training becomes five times cheaper (this matters most for LightGBM, which trains 36 models per run). Using the same skip for every model means no model "sees more data" than another, and validation and test use every window (skip = 1), identical for all models.
+**We train every model with skip = 5, and validate and test with skip = 1.** Our data exploration shows why: the information is in the number of segments (289 to 752 per week in the training folders), not in near-identical windows one second apart. At the median speed of about 35 m/s, windows 5 s apart are still ~175 m apart and cover every phase of every flight, while training becomes five times cheaper (this matters most for LightGBM, which trains 36 models per run). Using the same skip for every model means no model "sees more data" than another, and validation and test use every window (skip = 1), identical for all models.
 
 ![Scenes and windows (schematic, not to scale)](figures/scenes_and_windows.png)
 
@@ -176,11 +177,11 @@ This is the example published by the authors.
 
 ### How we split the data, and why it matters
 
-- **One model, trained on all four weeks together.** We train on the union of the four `train` folders (1,778 tracks) and evaluate on each week's `test` folder, reporting results per week and for all weeks together. Training one model per week, as the original paper does, would leave a network as few as ~245 tracks (7days3), penalising deep learning for lack of data. Our numbers are not directly comparable to the published learned models anyway (see "best of 5" in 3.5), so more training data is worth more than an identical protocol.
+- **One model, trained on all four weeks together.** We train on the union of the four `train` folders (1,778 segments, 1,441 tracks) and evaluate on each week's `test` folder, reporting results per week and for all weeks together. Training one model per week, as the original paper does, would leave a network as few as ~245 segments (7days3), penalising deep learning for lack of data. Our numbers are not directly comparable to the published learned models anyway (see "best of 5" in 3.5), so more training data is worth more than an identical protocol.
 - **Test set:** the official `test` folder of each week. It is touched only once, at the very end.
 - **Validation set:** 15% of the scenes in each week's `train` folder (pooled across the four weeks), drawn at random with a fixed seed. It is used to choose hyperparameters and to stop training at the right time.
 
-**Why we split by whole scenes, never by individual windows.** Suppose we drew loose windows at random for validation. Window t would go to validation, but windows t−1 and t+1 would stay in training. The model would already have seen 130 of the 131 seconds of that flight, including the very future it is supposed to predict. Validation error would look excellent because the model memorised the flight, not because it can forecast. We would then pick the wrong hyperparameters and stop training at the wrong moment. Keeping every window of a scene on the same side removes this leak. It is exactly how the authors built their official test split.
+**Why we split by whole scenes, never by individual windows.** Suppose we drew loose windows at random for validation. Window t would go to validation, but windows t−1 and t+1 would stay in training. The model would already have seen 131 of the 132 seconds of that flight, including the very future it is supposed to predict. Validation error would look excellent because the model memorised the flight, not because it can forecast. We would then pick the wrong hyperparameters and stop training at the wrong moment. Keeping every window of a scene on the same side removes this leak. It is exactly how the authors built their official test split.
 
 ### What we still need to measure (first exploration notebook)
 
@@ -377,7 +378,7 @@ Ablations are run only on the 1 or 2 best models of the main comparison, so we d
 **Two of them need special care.**
 
 - **Noise.** The noise is added to the observed positions, and the movement features are then recomputed from those noisy positions so the input stays consistent. The future is not noised, but the target offset is measured from the noisy last position, because in real use the model only knows the measured position. Noise is applied during training only, at 2–3 levels chosen from the real jitter measured during data exploration. The level must stay well below the distance an aircraft travels in one second, or it would erase the speed information.
-- **History length.** A 60 s history needs tracks of at least 180 s, so some short tracks drop out. To keep the comparison fair, all history lengths are evaluated on the same set of test windows: those valid for the longest history.
+- **History length.** A 60 s history needs segments of at least 181 s (61 positions for 60 displacements, plus 120 s ahead), so some short segments drop out. To keep the comparison fair, all history lengths are evaluated on the same set of test windows: those valid for the longest history.
 
 ### 4.2 The demo
 

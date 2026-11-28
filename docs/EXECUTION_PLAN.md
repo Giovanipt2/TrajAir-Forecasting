@@ -19,7 +19,7 @@ Every step says what to build, why, what it needs, what it produces, how we know
 | Input | 11 × 8 per window: Δx, Δy, Δz (movement since the previous second), x, y, z (absolute position), wind along / across the runway |
 | Target | 12 × 3 offsets from the last observed position, p(t+10j) − p(t); final prediction = p(t) + offsets |
 | Data | Processed files of `7days1`–`7days4`. `111_days`, `raw_data` and `weather_data` are not used |
-| Training set | **One model trained on the union of the four `train` folders** (1,778 tracks). Results reported per week and for all weeks together |
+| Training set | **One model trained on the union of the four `train` folders** (1,778 segments, 1,441 tracks). Results reported per week and for all weeks together |
 | Validation | 15% of the scenes of each week's `train` folder, random with a fixed seed, whole scenes only |
 | Test | Official `test` folder of each week; locked until explicitly unlocked |
 | Skip | 5 for training (every model); 1 for validation and test |
@@ -390,11 +390,11 @@ Rules:
 
 ## Phase 1: Data and EDA (29–30 Nov)
 
-### [ ] 1.1 Scene loader and contiguous segments
+### [x] 1.1 Scene loader and contiguous segments
 
 - **Goal:** one clean table of all points, with the information needed to build windows safely.
 - **Do:** read every scene file into a DataFrame with columns `week, split, scene, frame, aircraft_id, x, y, z, wind_x, wind_y`. Within each (scene, aircraft), split the track into **contiguous segments** (consecutive frames, no gap) and add `segment_id`. Some aircraft disappear and reappear inside a scene: 161 times in 7days1/train alone.
-- **Done when:** the loader reproduces these training-folder counts: tracks 752 / 363 / 289 / 374, and scenes 233 / 155 / 115 / 141, for weeks 1–4.
+- **Done when:** the loader reproduces these training-folder counts: segments 752 / 363 / 289 / 374, and scenes 233 / 155 / 115 / 141, for weeks 1–4.
 - **Tests:**
   - a window never spans two segments;
   - columns and dtypes;
@@ -414,7 +414,7 @@ Rules:
 | --- | --- | --- | --- | --- |
 | EDA-1 | How much data do we really have? | per week and split: scenes, tracks, segments, windows for skip 1 / 3 / 5 / 10; track-length distribution | confirm skip = 5 (train) and 1 (eval); numbers for the report's dataset section | keep skip = 5 unless the union training set drops below ~50,000 windows after filtering |
 | EDA-2 | Is the frame what we think, and what does the traffic look like? | top-view density map of (x, y) coloured by altitude, runway drawn; ground points overlaid | **gate** for the loader (units in km, x along the runway, left-hand pattern visible); runway segment used in all plots and the demo (from where ground points concentrate near y ≈ 0); main introduction figure | if the pattern is not visible or units look wrong, stop and fix the loader |
-| EDA-3 | How much of the data is aircraft on the ground? | histogram of ground speed (log scale); speed vs. altitude; share of points and of windows that are "ground" under candidate thresholds | **D-ground:** which windows to exclude (taxiing and parked aircraft are not our problem and distort the error statistics) | pick the speed threshold at the valley of the speed histogram. Compare (A) drop windows where the aircraft is on the ground at t; (B) drop windows that are on the ground for their whole 131 s; (C) drop windows with any ground point. Default proposal: **B**, which keeps take-offs and landings. Report the share removed per week |
+| EDA-3 | How much of the data is aircraft on the ground? | histogram of ground speed (log scale); speed vs. altitude; share of points and of windows that are "ground" under candidate thresholds | **D-ground:** which windows to exclude (taxiing and parked aircraft are not our problem and distort the error statistics) | pick the speed threshold at the valley of the speed histogram. Compare (A) drop windows where the aircraft is on the ground at t; (B) drop windows that are on the ground for their whole 132 s; (C) drop windows with any ground point. Default proposal: **B**, which keeps take-offs and landings. Report the share removed per week |
 | EDA-4 | Is altitude consistent? | distribution of z for ground points per day vs. the field elevation (1,248 ft ≈ 0.380 km; confirm with an official source) | **D-alt:** use z as is, or correct a per-day offset | correct only if ground-level z shifts by more than ~30 m between days; otherwise use as is and note it |
 | EDA-5 | How noisy are the positions, and how much is interpolated? | share of interpolated stretches (second difference exactly 0); on the other stretches, the standard deviation of residuals around a local smooth fit (horizontal and vertical); median 1 s displacement | **D-noise:** noise levels for the noise ablation (Phase 4); context for the error floor | σ levels = 0.5×, 1× and 2× the measured horizontal jitter (z separately); always below 25% of the median 1 s displacement |
 | EDA-6 | What does the wind look like, and does it relate to the runway in use? | headwind / crosswind histograms; how often wind changes within a window; landing and take-off direction (sign of Δx on the runway) vs. headwind sign | confirms wind as an input and sets expectations for the wind ablation | none to change; document the share of windows with constant wind |
@@ -770,4 +770,6 @@ Append-only. Date · decision · why.
 - 2026-11-28 · Checkpoints load with `weights_only=True` (model weights saved on the CPU, NumPy RNG key stored as a list of ints); RNG capture / restore live in `utils/seed.py` · safe loading of committed `best.pt` files, and checkpoints written on MPS or CUDA load on any machine.
 - 2026-11-28 · Metrics: `err_z` is the mean absolute altitude error; distances are accumulated in float64; `grouped_metrics` aligns predictions, targets and metadata by `window_id` (predictions and targets must cover exactly the same windows, the metadata may hold more) · a different row order between tables can never produce silently wrong numbers.
 - 2026-11-28 · CLI: `--device` / `--force` / `--dry-run` only on the model-running subcommands (`tune`, `train`, `evaluate`, `profile`); stubs exit with code 1; `train` plans deterministic models (physics, classical) on the first selected seed only; the test lock of `evaluate --split test` is enforced from now on; the planning logic is `plan_runs` in `registry/state.py` · options appear only where they mean something, scripts never mistake a stub for a success, and the real `train` (1.4 / 2.1) reuses the same plan.
+- 2026-11-28 · The "tracks" counted in both plans (752 / 363 / 289 / 374 in the training folders, 1,778 in total) are contiguous **segments**; tracks in the PROJECT_PLAN sense (one aircraft in one scene) are 591 / 310 / 229 / 311. The loader names them `segments` and `tracks` accordingly · the numbers are reproduced exactly; both plans now use "segment" for these counts (PROJECT_PLAN §2 defines scene, track, segment and window). A window needs 132 consecutive seconds (t−11 to t+120: the first input displacement needs the position at t−11), not 131; 151 / 181 s for the 30 / 60 s history ablation.
+- 2026-11-28 · Point table: measurements stored as float32 (§4.1), rows sorted by track and frame, `segment_id` numbered 0, 1, ... within each track; frames do not restart at 0 in each scene (first frames range from 0 to ~72,000 s), so they are not "seconds since the scene started" as PROJECT_PLAN §2 says · the frame is still a unique `t` within a scene for `window_id`.
 - _(next: EDA decisions D-ground, D-alt, D-noise, D-traffic; ablation model choice; test unlock dates)_
