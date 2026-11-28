@@ -298,7 +298,7 @@ Rules:
   - `uv run ruff check .` and `uv run pytest` run (zero tests is fine).
 - **Note:** on the Linux container, the PyPI `torch` wheel ships with CUDA. If the container needs a specific CUDA build, configure a uv index for it.
 
-### [ ] 0.2 Data download and integrity check
+### [x] 0.2 Data download and integrity check
 
 - **Goal:** anyone (or the container) gets exactly the same data folder.
 - **Do:** `trajair download-data` downloads, unzips into `data/` and checks the four weeks. Sources (figshare file IDs of the KiltHub article):
@@ -755,4 +755,6 @@ Append-only. Date · decision · why.
 - 2026-11-28 · Ruff rules E, W, F, I, UP, B, D (Google docstring convention), line length 100 · catch common bugs and import order early; every module, class and function is documented.
 - 2026-11-28 · `ipykernel` added as a dev dependency · needed to run `notebooks/01_eda.ipynb` (step 1.2).
 - 2026-11-28 · Placeholder `cli.py` created in step 0.1 · keeps the `trajair` entry point importable until step 0.8 replaces it.
+- 2026-11-28 · `.gitignore` pattern `data/` anchored to `/data/` · the unanchored pattern also ignored the `src/trajair_forecasting/data/` package.
+- 2026-11-28 · `download-data` wired into a minimal argparse CLI in step 0.2 (step 0.8 adds the other subcommands and common options) · the command the plan describes works from day one.
 - _(next: EDA decisions D-ground, D-alt, D-noise, D-traffic; ablation model choice; test unlock dates)_

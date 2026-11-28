@@ -8,7 +8,7 @@ wheels/
 
 # Data files
 .DS_Store
-data/
+/data/
 
 # Markdown files
 CLAUDE.md
