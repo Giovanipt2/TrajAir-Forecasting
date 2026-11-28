@@ -352,7 +352,7 @@ Rules:
   - `history.csv` appends;
   - `finish` sets the status.
 
-### [ ] 0.6 Checkpointer, run state and early stopping
+### [x] 0.6 Checkpointer, run state and early stopping
 
 - **Goal:** the automatic skip / resume behaviour of section 4.5.
 - **Do:**
@@ -494,9 +494,9 @@ EDA-8 deliberately uses the train folders, not test, so the test set stays untou
     - learning-rate schedule: linear warmup for 3 epochs, then `ReduceLROnPlateau` on validation ADE (factor 0.5, patience 5).
   - **After each epoch:**
     - compute every `history.csv` column;
+    - early-stopping step (it decides `is_best`);
     - `log_epoch`;
-    - save `last.pt`, and `best.pt` if improved;
-    - early-stopping step.
+    - save `best.pt` if improved, step the scheduler, then save `last.pt` (so it holds the updated early-stopping and scheduler states; on resume, `history.csv` is truncated to the epoch of `last.pt`).
   - **Every 5 epochs:** save the figure of the 4 fixed validation windows (top view: observed, true future, prediction, runway).
   - **At the end:**
     - load `best.pt`;
@@ -765,4 +765,7 @@ Append-only. Date · decision · why.
 - 2026-11-28 · `git_info` and `machine_info` live in `utils/env.py`; `machine` is the processor and system (e.g. "Apple M5 Pro (arm64, macOS-27.2.1)"), never the host name; `git_dirty` ignores untracked files · `meta.json` is committed and host names often contain a person's name; new run folders must not mark the code as modified.
 - 2026-11-28 · `RunRecord(...)` starts a new run and refuses an existing folder unless `overwrite=True` (passed only by the checkpointer for "restart" and `--force`); `load_run` opens a run without modifying it · a second start can never mix two histories or silently edit a completed run.
 - 2026-11-28 · `meta.json` has a fixed key list (§4.4 plus `trial_number` from 2.3), every key present from the start (`null` until filled), unknown keys refused; writing test metrics stamps `test_evaluated_at`; `RunRecord.log` writes `train.log` · same typo protection as the configs; the test evaluation time can never be forgotten.
+- 2026-11-28 · End of epoch (step 2.1) reordered: early-stopping step → `log_epoch` → `best.pt` → scheduler step → `last.pt` (the plan listed the early-stopping step last) · `last.pt` must hold the updated early-stopping and scheduler states and `is_best` needs the early-stopping decision; a crash between the history row and `last.pt` is repaired by truncating `history.csv` on resume.
+- 2026-11-28 · `resolve_run_state` checks the config hash first (a completed or resumable run with another hash is a conflict); `--force` only turns a conflict into a start; a folder without `meta.json` starts · never skip or resume a run under a configuration it was not trained with.
+- 2026-11-28 · Checkpoints load with `weights_only=True` (model weights saved on the CPU, NumPy RNG key stored as a list of ints); RNG capture / restore live in `utils/seed.py` · safe loading of committed `best.pt` files, and checkpoints written on MPS or CUDA load on any machine.
 - _(next: EDA decisions D-ground, D-alt, D-noise, D-traffic; ablation model choice; test unlock dates)_
