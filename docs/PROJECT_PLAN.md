@@ -2,7 +2,7 @@
 
 We will teach models to predict where a small aircraft will be over the next 2 minutes, given only its last 11 seconds of flight and the wind. The data are real tracks recorded around an airport with no control tower. The project's real question is a comparison: how much do we gain at each step from simple physics, to classical machine learning, to deep learning, to deep learning that understands sequences, and at what computational cost?
 
-This document explains what we are building and why. Training details (hyperparameter values, code structure, checkpoints) will be defined separately.
+This document explains what we are building and why. Training details (code structure, checkpoints, step-by-step execution) are defined in [EXECUTION_PLAN.md](EXECUTION_PLAN.md).
 
 ## At a glance
 
@@ -168,7 +168,7 @@ This is the example published by the authors.
 
 **How many windows does a track give?** We slide the window along the track. The **skip** is how many seconds we move between two consecutive windows. An aircraft present for 300 s gives 300 − 131 + 1 = 170 windows with skip = 1, or 34 with skip = 5. An aircraft present for less than 131 s gives none.
 
-**We train every model with skip = 5 (just an initial idea)****.** Neighbouring windows are almost identical, so skip = 5 loses little information and makes training five times cheaper. Using the same skip for every model means no model "sees more data" than another. The test set uses the same windows for every model.
+**We train every model with skip = 5, and validate and test with skip = 1.** Our data exploration shows why: the information is in the number of tracks (289 to 752 per week in the training folders), not in near-identical windows one second apart. At the median speed of about 35 m/s, windows 5 s apart are still ~175 m apart and cover every phase of every flight, while training becomes five times cheaper (this matters most for LightGBM, which trains 36 models per run). Using the same skip for every model means no model "sees more data" than another, and validation and test use every window (skip = 1), identical for all models.
 
 ![Scenes and windows (schematic, not to scale)](figures/scenes_and_windows.png)
 
@@ -176,9 +176,9 @@ This is the example published by the authors.
 
 ### How we split the data, and why it matters
 
-- **One model per week,** like the original paper: train on `7daysN/train`, test on `7daysN/test`, for N = 1 to 4. Final results are averaged over the four weeks.
+- **One model, trained on all four weeks together.** We train on the union of the four `train` folders (1,778 tracks) and evaluate on each week's `test` folder, reporting results per week and for all weeks together. Training one model per week, as the original paper does, would leave a network as few as ~245 tracks (7days3), penalising deep learning for lack of data. Our numbers are not directly comparable to the published learned models anyway (see "best of 5" in 3.5), so more training data is worth more than an identical protocol.
 - **Test set:** the official `test` folder of each week. It is touched only once, at the very end.
-- **Validation set:** 15% of the scenes in each `train` folder, drawn at random with a fixed seed. It is used to choose hyperparameters and to stop training at the right time.
+- **Validation set:** 15% of the scenes in each week's `train` folder (pooled across the four weeks), drawn at random with a fixed seed. It is used to choose hyperparameters and to stop training at the right time.
 
 **Why we split by whole scenes, never by individual windows.** Suppose we drew loose windows at random for validation. Window t would go to validation, but windows t−1 and t+1 would stay in training. The model would already have seen 130 of the 131 seconds of that flight, including the very future it is supposed to predict. Validation error would look excellent because the model memorised the flight, not because it can forecast. We would then pick the wrong hyperparameters and stop training at the wrong moment. Keeping every window of a scene on the same side removes this leak. It is exactly how the authors built their official test split.
 
@@ -305,13 +305,13 @@ Two lessons for our design:
 
 ### 3.4 How we keep the comparison fair
 
-The technical training setup will be defined separately. These are the principles every model follows.
+The technical setup is defined in [EXECUTION_PLAN.md](EXECUTION_PLAN.md). These are the principles every model follows.
 
 - **Same data for everyone:** same training windows (skip = 5), same validation scenes, same test windows.
 - **Same objective for the networks:** mean squared error (MSE) on the standardised offsets.
-- **Tuning without touching the test set.** Hyperparameters are chosen on validation only, with Optuna (an automatic search library): 20 configurations per network. Each configuration is trained on two weeks from different months (7days1 and 7days3) and scored by its average validation error, so the chosen setup does not depend on a single week. Classical models get an equivalent search (Ridge's penalty, the number of neighbours, LightGBM's tree settings).
-- **Luck is measured, not ignored.** Each network is trained with 3 random seeds in each of the 4 weeks, and we report mean ± standard deviation. If two models differ by less than this spread, we call it a tie.
-- **Training is visible.** Training stops when validation error stops improving (early stopping). Everything is logged in TensorBoard, including, every 5 epochs, a figure of the predictions on 4 fixed validation flights, so we can literally watch a network learn to turn.
+- **Tuning without touching the test set.** Hyperparameters are chosen on validation only, with Optuna (an automatic search library): 20 configurations per network. Each configuration is scored on the pooled validation set, which mixes the four months, so the chosen setup does not depend on a single week. Classical models get an equivalent search (Ridge's penalty, the number of neighbours, LightGBM's tree settings).
+- **Luck is measured, not ignored.** Each network is trained with 3 random seeds, all with the same tuned configuration, and we report mean ± standard deviation. If two models differ by less than this spread, we call it a tie.
+- **Training is visible.** Training stops when validation error stops improving (early stopping). Everything is logged by our own lightweight tracking code in plain files (CSV and JSON): every metric at every epoch, for training and validation, and, every 5 epochs, a figure of the predictions on 4 fixed validation flights, so we can literally watch a network learn to turn. Training can be interrupted and resumed at any point, and evaluation always uses the best checkpoint, never the last one.
 - **No data augmentation that breaks the problem.** Mirroring or rotating tracks looks like free extra data, but it would create right-hand traffic patterns or runways in the wrong place. The only augmentation we consider is small position noise, tested as an ablation (section 4).
 
 ### 3.5 How we evaluate
@@ -346,7 +346,7 @@ The technical training setup will be defined separately. These are the principle
 
 **How results will be presented:**
 
-- **Main table:** model × (ADE, FDE, parameters, FLOPs, training time, inference time), averaged over the four weeks, ± spread across seeds.
+- **Main table:** model × (ADE, FDE, parameters, FLOPs, training time, inference time), for each week and for all weeks together, ± spread across seeds.
 - **Error-by-horizon plot:** one line per model. The central figure of the report.
 - **Accuracy vs. cost plot:** ADE against inference time. Shows the best trade-off.
 - **Qualitative examples:** 3–4 real flights, the same for every model: one where all models do well, one where only deep learning gets the turn right, one where every model fails.
@@ -363,7 +363,7 @@ Any outcome is a valid, defensible result.
 
 ## 4. After the main comparison: ablations, demo and discussion
 
-Ablations are run only on the 1 or 2 best models of the main comparison, so we do not retrain everything for each question. "Best" is decided on **validation** error, never on the test set, otherwise the test set would influence our choices. Each ablation follows the same protocol as the main comparison (same windows, 3 seeds, 4 weeks).
+Ablations are run only on the 1 or 2 best models of the main comparison, so we do not retrain everything for each question. "Best" is decided on **validation** error, never on the test set, otherwise the test set would influence our choices. Each ablation follows the same protocol as the main comparison (same windows, 3 seeds, all four weeks pooled).
 
 ### 4.1 The four ablations
 
@@ -379,7 +379,7 @@ Ablations are run only on the 1 or 2 best models of the main comparison, so we d
 - **Noise.** The noise is added to the observed positions, and the movement features are then recomputed from those noisy positions so the input stays consistent. The future is not noised, but the target offset is measured from the noisy last position, because in real use the model only knows the measured position. Noise is applied during training only, at 2–3 levels chosen from the real jitter measured during data exploration. The level must stay well below the distance an aircraft travels in one second, or it would erase the speed information.
 - **History length.** A 60 s history needs tracks of at least 180 s, so some short tracks drop out. To keep the comparison fair, all history lengths are evaluated on the same set of test windows: those valid for the longest history.
 
-### 4.3 The demo
+### 4.2 The demo
 
 A small local web app (Streamlit + Plotly) that replays real traffic around KBTP and shows what each model predicts.
 
@@ -394,7 +394,7 @@ A small local web app (Streamlit + Plotly) that replays real traffic around KBTP
 
 A wording point for the presentation: the models are not flying the aircraft. Each second, they receive the **real** past track and say where they think it will go.
 
-### 4.4 Discussion points for the report and the defence
+### 4.3 Discussion points for the report and the defence
 
 These come out of the design itself and are worth stating explicitly:
 
@@ -415,13 +415,13 @@ Every point the professor asked the report to discuss has a home in this plan. T
 | --- | --- | --- |
 | Contextualize and present the problem | §1 | non-towered airports, traffic patterns, why trajectory forecasting matters for safety and drones |
 | Define the problem according to the terminology of the field | §1 (terminology) | trajectory forecasting as multi-step multivariate time-series regression; agents, horizons, agent-centric vs. joint, unimodal vs. multimodal, context |
-| Define the evaluation methodology | §2 (splits), §3.4, §3.5 | per-week train/test, validation by scene (and why), ADE/FDE, error by horizon, alone vs. with traffic, cost metrics, the "best of 5" caveat |
+| Define the evaluation methodology | §2 (splits), §3.4, §3.5 | training on all four weeks with results per week and global, validation by scene (and why), ADE/FDE, error by horizon, alone vs. with traffic, cost metrics, the "best of 5" caveat |
 | Describe and analyze the dataset, and the preparation work | §2 | origin, folder and file structure, scenes/tracks/windows, what was already preprocessed, our windowing, standardisation and ground-segment rule, exploration figures, limitations |
 | Identify and discuss the types of model best suited (approaches, architecture adaptations, fine-tuning) | §3.3, §4.2 | the model ladder from physics to attention; recurrence vs. attention; fine-tuning across months as an extension |
 | Motivate the selection of models, e.g. using the state of the art | §3.3 | published TrajAir results; Transformers on trajectories (Giuliari et al.); TCN vs. LSTM in TrajAirNet; ASCENT; trees on tabular data (Grinsztajn et al.) |
 | Discuss the adaptations of existing models | §3.1–3.3 | the Transformer from NLP to trajectories (seconds as tokens, linear projection instead of word embeddings, \[CLS\] summary, no causal mask, regression head instead of softmax); offset target + absolute position; LightGBM made multi-output; hand-crafted features |
-| Discuss the implementations and training tricks | §3.4 (+ technical plan to come) | standardisation, early stopping, Optuna search on two weeks, 3 seeds, domain-safe augmentation, and the details of the technical plan |
-| Discuss how training phases were managed (TensorBoard) | §3.4 | loss and error curves, prediction figures every 5 epochs, hyperparameter tables, all in TensorBoard |
+| Discuss the implementations and training tricks | §3.4 (+ [EXECUTION_PLAN.md](EXECUTION_PLAN.md)) | standardisation, early stopping, resumable checkpoints, Optuna search on the pooled validation set, 3 seeds, domain-safe augmentation |
+| Discuss how training phases were managed (TensorBoard) | §3.4 | every metric at every epoch, learning curves, prediction figures every 5 epochs, Optuna study history; logged by our own tracking code instead of TensorBoard (more control, figures generated reproducibly) |
 | Compare models and analyse results | §3.5, §4.1 | main table, error-by-horizon plot, accuracy vs. cost plot, qualitative flights, error analysis, four ablations |
 | Propose an example of use of a trained model (optional) | §4.3 | the replay web app, with the wind "what if" control and the 3D view |
 | Provide recommendations | §4.4 (+ results) | which model for which need (accuracy vs. latency), from which horizon deep learning pays off, the value of interactions and more data, multimodal prediction as next step |
@@ -489,5 +489,5 @@ Every source used to build this plan, grouped by role, to be reused in the repor
 ### Tools (†)
 
 - [scikit-learn `MultiOutputRegressor`](https://scikit-learn.org/stable/modules/generated/sklearn.multioutput.MultiOutputRegressor.html) †
-- [PyTorch](https://pytorch.org/) and [TensorBoard in PyTorch](https://pytorch.org/docs/stable/tensorboard.html) †
+- [PyTorch](https://pytorch.org/) †
 - [Streamlit](https://streamlit.io/) and [Plotly for Python](https://plotly.com/python/) †

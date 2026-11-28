@@ -10,5 +10,8 @@ wheels/
 .DS_Store
 data/
 
+# Markdown files
+CLAUDE.md
+
 # Virtual environments
 .venv
