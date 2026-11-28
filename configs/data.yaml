@@ -10,6 +10,9 @@ eval_skip: 1                # validation and test use every window
 val_fraction: 0.15          # share of the scenes of each week's train folder
 split_seed: 0
 features: [dpos, pos, wind] # dpos = (dx, dy, dz), pos = (x, y, z), wind = (along, across)
-ground_filter: null         # TBD_BY_EDA: D-ground rule (EDA-3, step 1.2)
-traffic_radius_km: null     # TBD_BY_EDA: D-traffic radius R (EDA-7, step 1.2)
+# z is used as given (barometric altitude, no per-day correction): D-alt, EDA-4.
+ground_filter:              # D-ground (EDA-3): rule B, drop windows on the ground for all 132 s
+  rule: whole_window
+  max_speed_mps: 11.0           # a ground point is slower than the valley of the speed histogram
+traffic_radius_km: 2.0      # D-traffic (EDA-7): "with traffic" = nearest other aircraft within 2 km (3D) at t
 neighbor_features: false    # nearest-aircraft features (abl_neighbor): 8 -> 13 per step
