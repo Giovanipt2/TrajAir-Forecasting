@@ -3,6 +3,7 @@
 Every subcommand of the project is declared here. Implemented so far:
 
 - ``download-data`` (step 0.2);
+- ``prepare-data`` (step 1.3): windows, validation split, scalers and cache;
 - ``train --dry-run``: prints, for each selected run, what the checkpointer would do
   (start, skip, resume or conflict) without training anything;
 - the test lock of ``evaluate --split test`` (§4.6): refused unless the experiment has
@@ -18,7 +19,14 @@ import argparse
 import sys
 from collections.abc import Callable, Sequence
 
-from trajair_forecasting.config import ConfigError, load_experiment_config
+from trajair_forecasting.config import (
+    ConfigError,
+    DataConfig,
+    load_data_config,
+    load_experiment_config,
+    load_run_config,
+)
+from trajair_forecasting.data.cache import load_json, prepare_data
 from trajair_forecasting.data.download import DataIntegrityError, download_data
 from trajair_forecasting.registry.state import plan_runs
 from trajair_forecasting.utils.device import DEVICE_PREFERENCES
@@ -99,9 +107,18 @@ def build_parser() -> argparse.ArgumentParser:
     prepare = subparsers.add_parser(
         "prepare-data",
         help="build the window cache from configs/data.yaml",
-        description="Build windows, splits, scalers and the data cache (step 1.3).",
+        description=(
+            "Build windows, validation split, scalers and the cache data/cache/<fingerprint>/ "
+            "(step 1.3). An existing cache with the same fingerprint is reused."
+        ),
     )
-    prepare.set_defaults(handler=_not_implemented("prepare-data", "1.3"))
+    prepare.add_argument(
+        "--experiment",
+        help="build the cache of every data configuration of this experiment "
+        "(default: configs/data.yaml alone)",
+    )
+    prepare.add_argument("--force", action="store_true", help="rebuild even if the cache exists")
+    prepare.set_defaults(handler=_run_prepare_data)
 
     tune = subparsers.add_parser(
         "tune",
@@ -211,6 +228,73 @@ def _run_download_data(args: argparse.Namespace) -> int:
         download_data()
     except (DataIntegrityError, OSError) as error:
         print(f"trajair download-data: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def _data_configs(experiment: str | None) -> list[DataConfig]:
+    """Return the distinct data configurations to prepare.
+
+    Args:
+        experiment: Experiment name, or ``None`` for ``configs/data.yaml`` alone.
+
+    Returns:
+        The data configurations (one per distinct configuration of the experiment's runs).
+
+    Raises:
+        ConfigError: If a configuration is invalid.
+    """
+    if experiment is None:
+        return [load_data_config()]
+    exp = load_experiment_config(experiment)
+    configs: list[DataConfig] = []
+    for model in exp.models:
+        data = load_run_config(experiment, model, exp.seeds[0]).data
+        if data not in configs:
+            configs.append(data)
+    return configs
+
+
+def _print_cache_summary(summary: dict) -> None:
+    """Print the window counts of a cache, per week and split.
+
+    Args:
+        summary: Content of the cache's ``summary.json``.
+    """
+    windows = summary["windows"]
+    weeks = [week for week in windows["train"] if week != "all"]
+    print(f"  {'split':<6}" + "".join(f"{week:>10}" for week in [*weeks, "all"]))
+    for name in ("train", "val", "test"):
+        print(f"  {name:<6}" + "".join(f"{windows[name].get(w, 0):>10,}" for w in [*weeks, "all"]))
+    dropped = summary["ground_filter_dropped"]
+    total = sum(v["dropped"] for v in dropped.values())
+    candidates = sum(v["candidates"] for v in dropped.values())
+    validation = summary["validation"]
+    shares = ", ".join(f"{w} {v:.1%}" for w, v in validation["window_share"].items())
+    print(f"  ground filter: {total:,} of {candidates:,} candidate windows dropped (skip 1)")
+    print(
+        f"  validation: seed {validation['seed_used']} ({validation['attempts']} draw(s)); "
+        f"window share {shares}"
+    )
+
+
+def _run_prepare_data(args: argparse.Namespace) -> int:
+    """Run the ``prepare-data`` subcommand.
+
+    Args:
+        args: Parsed command-line arguments.
+
+    Returns:
+        0 on success, 1 on a configuration or data error.
+    """
+    try:
+        configs = _data_configs(args.experiment)
+        for config in configs:
+            cache_dir, built = prepare_data(config, force=args.force)
+            print(f"{'built' if built else 'OK (cached)'}: {cache_dir}")
+            _print_cache_summary(load_json(cache_dir, "summary"))
+    except (ConfigError, OSError, ValueError, RuntimeError) as error:
+        print(f"trajair prepare-data: {error}", file=sys.stderr)
         return 1
     return 0
 

@@ -24,7 +24,7 @@ Every step says what to build, why, what it needs, what it produces, how we know
 | Test | Official `test` folder of each week; locked until explicitly unlocked |
 | Skip | 5 for training (every model); 1 for validation and test |
 | Models | Constant velocity, Ridge, k-NN, LightGBM, MLP, GRU encoder, Transformer encoder ([CLS], learned positions, pre-norm, no causal mask) |
-| Loss (networks) | MSE on standardised offsets |
+| Loss (networks) | MSE on the offsets in km (inputs standardised, targets not) |
 | Early stopping | On validation ADE (km); every other metric is still recorded |
 | Tuning | Optuna, one study per model, 20 trials, scored on the pooled validation set; then 3 final seeds with the best configuration |
 | Seeds | 3 per network (1, 2, 3); classical models are deterministic → one run (`seed_1`) |
@@ -114,9 +114,9 @@ Every step must respect these. They are the contract between modules.
 
 - Positions in **km** (local runway frame: origin at one runway end, x along the runway), wind in **m/s**, time in **s**.
 - All arrays **float32** (MPS does not support float64).
-- A window is identified by its **`window_id`** = `"{week}/{split}/{scene}/{aircraft_id}/{t}"`, where `t` is the **last observed second**. The same `window_id` is used by every model and every variant (for example, history-length variants align on `t`).
+- A window is identified by its **`window_id`** = `"{week}/{split}/{scene}/{aircraft_id}/{t}"`, where `split` is the **official folder** (`train` or `test`, so a validation window keeps `train` and ids do not depend on the validation draw) and `t` is the **last observed second**. The same `window_id` is used by every model and every variant (for example, history-length variants align on `t`).
 - Window arrays: `X` (N, 11, F) features; `Y` (N, 12, 3) offsets (km); `p_last` (N, 3) last observed position; `P_true` (N, 12, 3) absolute future positions.
-- Every model's `predict` returns offsets (N, 12, 3) in km (de-standardised). Absolute positions are always `p_last[:, None, :] + offsets`.
+- Every model's `predict` returns offsets (N, 12, 3) in km. Absolute positions are always `p_last[:, None, :] + offsets`.
 
 ### 4.2 Configuration (YAML + dataclasses)
 
@@ -207,7 +207,7 @@ runs/main/gru/seed_1/
 
 - `train_loss` is the running mean over the epoch's batches;
 - `train_ade` and `train_fde` are computed in evaluation mode on a fixed subset of 10,000 training windows (seeded), to watch overfitting;
-- all errors are in km, de-standardised.
+- all errors are in km (`train_loss` / `val_loss` are MSE in km²).
 
 Classical models write one row with the same validation columns plus `fit_time_s`.
 
@@ -429,7 +429,7 @@ EDA-8 deliberately uses the train folders, not test, so the test set stays untou
   - `configs/data.yaml` has no `TBD`;
   - the EDA-2, EDA-3 and EDA-8 figures exist.
 
-### [ ] 1.3 Window builder, splits, scalers and cache (`trajair prepare-data`)
+### [x] 1.3 Window builder, splits, scalers and cache (`trajair prepare-data`)
 
 - **Goal:** build once the arrays every model uses, identical for everyone.
 - **Do:**
@@ -439,7 +439,7 @@ EDA-8 deliberately uses the train folders, not test, so the test set stays untou
   - **Ground filter:** apply the D-ground rule.
   - **Validation split:** 15% of the scenes of each week's train folder (`split_seed`), whole scenes. Check that the window share lands near 15%; if not, redraw with the next seed and log it.
   - **Skip:** train windows with `train_skip` = 5; validation and test with `eval_skip` = 1.
-  - **Scalers:** mean and standard deviation per input feature and per output coordinate (36), from the training windows only. Saved as `scaler.json`.
+  - **Scalers:** mean and standard deviation per input feature and per output coordinate (36), from the training windows only. Saved as `scaler.json`. Only the input statistics are used by the models; the target statistics are kept for information (targets are not standardised, Appendix D).
   - **Fixed qualitative windows:** pick 4 validation windows by rule (straight, turning, climbing, descending: extremes of turn rate and climb rate) and save their ids in `figure_windows.json`, for the per-epoch figures.
   - **Optional features, built only when enabled in the config:** `neighbor_features` (relative position of the nearest other aircraft at each step + distance + presence flag, zeros when nobody: 8 → 13 features) and longer `obs_len` (30, 60).
   - **Cache:** `data/cache/<fingerprint>/` with `train.npz`, `val.npz`, `test.npz` (X, Y, p_last, P_true), `meta_{split}.parquet`, `scaler.json`, `figure_windows.json`, `summary.json` (counts). The fingerprint is a hash of the data config plus the list and size of the source files.
@@ -468,7 +468,7 @@ EDA-8 deliberately uses the train folders, not test, so the test set stays untou
   - flattened features: 11 steps × 6 movement/position features + wind once (2) = **68 features**;
   - for LightGBM, plus hand-crafted features at t: horizontal speed, heading (sine, cosine), climb rate, turn rate, distance and bearing to the origin.
 - **Models:**
-  - **Ridge:** multi-output; α on a log grid 1e-3 … 1e3 (13 values).
+  - **Ridge:** multi-output, on the 68 features standardised with the training statistics of `scaler.json` (the penalty α treats every coefficient alike, so features in km, km/s and m/s must share one scale; the targets need no scaling); α on a log grid 1e-3 … 1e3 (13 values).
   - **k-NN:** standardised 68 features; k ∈ {1, 3, 5, 10, 20, 50}, weights uniform or by distance.
   - **LightGBM:** one regressor per output (36, a `MultiOutputRegressor`-style wrapper written as our own loop so each output can use early stopping on validation). Optuna, 20 trials, over `num_leaves`, `learning_rate`, `min_child_samples`, `feature_fraction` and `lambda_l2`. Use `deterministic=True` and a fixed seed.
 - **Tuning:** through `trajair tune --model <name>`. Grid search for Ridge and k-NN, Optuna for LightGBM. The best values are exported to `configs/models/<name>.yaml`.
@@ -488,7 +488,7 @@ EDA-8 deliberately uses the train folders, not test, so the test set stays untou
   - **Start:** call `resolve_run_state` (start, skip, resume or conflict).
   - **Epoch loop:**
     - shuffled index batches from tensors on the device;
-    - MSE on standardised offsets;
+    - MSE on the offsets in km (inputs standardised with `scaler.json`, targets unscaled);
     - AdamW;
     - gradient clipping (norm 1.0);
     - learning-rate schedule: linear warmup for 3 epochs, then `ReduceLROnPlateau` on validation ADE (factor 0.5, patience 5).
@@ -775,4 +775,10 @@ Append-only. Date · decision · why.
 - 2026-11-28 · EDA decisions (details and evidence in `docs/EDA_FINDINGS.md`; values in `configs/data.yaml`): **skip** 5 / 1 kept (79,121 training windows at skip 5 after filtering); **D-alt** `z` used as is, without the per-day correction the step 1.2 rule suggested (its ground level moves 244 m between days because it is barometric altitude) · targets and metrics are offsets and cancel a per-day offset, the official preprocessing, TrajAirNet and ASCENT all use `z` as given, and a correction would need days inferred from the scene numbering; the limitation goes into the report.
 - 2026-11-28 · **D-ground** ground point = horizontal speed < 11 m/s (valley of the speed histogram), rule B (drop a window only if all 132 points are ground, 2.0 % of windows); **D-noise** σ per horizontal axis 1.7 / 3.5 / 6.9 m and vertical 1.0 / 2.0 / 4.0 m; **D-traffic** R = 2 km (3D, at `t`) · data-driven rules of the step 1.2 table; a height condition for ground points (to spare hovering helicopters) changes rule B by less than 0.1 point and would need an altitude correction. Gates EDA-2 and EDA-8 passed (constant velocity ADE / FDE +2.7 % / +2.0 % from the published values).
 - 2026-11-28 · Notebooks are exempt from ruff's line-length rule (E501) · long printed messages cannot be wrapped by the formatter; code is still formatted to 100 columns.
+- 2026-11-28 · Window builder (1.3): `window_id` uses the official folder (`train` / `test`); one window every `skip` seconds starting at the first window of each segment; the cache stores only the windows kept by the ground rule (dropped counts in `summary.json`); neighbour features = relative position of the nearest other aircraft (other minus own), its distance and a presence flag, zeros when alone · ids stay stable when the validation draw changes; the skip phase is fixed and reproducible.
+- 2026-11-28 · Validation draw accepted only if every week's share of validation windows is within ±3 points of 15 %, otherwise the next seed is tried; on the real data the draw was accepted at seed 38 (39 draws; shares 13.1–16.0 %), recorded in `summary.json` · scene lengths are very uneven, so a random 15 % of scenes can give far more or fewer windows; the selection only uses window counts, never targets.
+- 2026-11-28 · Scaler: one mean / std per input feature (over windows and steps) and per output coordinate (12 × 3), from the training windows; a zero std becomes 1; arrays are stored unscaled. Fingerprint = SHA-256 of the data config, the source files (path, size) and a cache version; the cache folder is written under a temporary name and renamed. Figure windows by rule: straight (smallest heading change, level), turning (99th percentile of heading change), climbing / descending (99th / 1st percentile of altitude change), among airborne validation windows · percentiles avoid picking data glitches; the version invalidates old caches when the builder changes.
+- 2026-11-28 · Ridge uses the 68 features standardised with the training statistics of `scaler.json`; the classical models' targets stay unscaled · α penalises every coefficient alike, so features in different units must share one scale; scaling the targets changes neither Ridge nor k-NN predictions, and trees (LightGBM) are scale-invariant.
+- 2026-11-28 · Correcting `z` with the METAR altimeter setting is recorded as future work (EDA_FINDINGS EDA-4, PROJECT_PLAN §2 and §4.3), not applied · the physics checks out (most common pattern altitude 1,900 ft as is, 2,220 ft corrected, 2,248 ft published) but the processed scenes carry no time, and recovering it from the raw files failed for many days.
+- 2026-11-28 · Network targets are **not standardised**: the loss is the MSE on the offsets in km; inputs stay standardised · a scale per output (the plan's 36) makes a 1 km error at 10 s weigh about 70 times more than at 120 s and a z error 150–185 times more than an x error, against ADE / FDE; a single scale for all outputs is equivalent to no scaling (same minimiser, AdamW is scale-invariant), and the TrajAirNet code does not scale its targets either; offsets in km are already of order 1.
 - _(next: ablation model choice; test unlock dates)_

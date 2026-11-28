@@ -82,7 +82,6 @@ def test_missing_subcommand_is_a_usage_error() -> None:
 @pytest.mark.parametrize(
     "argv",
     [
-        ["prepare-data"],
         ["tune", "--model", "gru"],
         ["profile", "--experiment", "main"],
         ["aggregate", "--experiment", "main"],
@@ -235,3 +234,33 @@ def test_evaluate_test_split_passes_the_lock_once_unlocked(
     error = capsys.readouterr().err
     assert "locked" not in error
     assert "not implemented yet" in error
+
+
+def test_prepare_data_prints_counts_per_week_and_split(
+    workdir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """``prepare-data`` builds (or finds) the cache of data.yaml and prints its counts."""
+    summary = {
+        "windows": {
+            "train": {"7days1": 10, "all": 10},
+            "val": {"7days1": 3, "all": 3},
+            "test": {"7days1": 7, "all": 7},
+        },
+        "ground_filter_dropped": {"train/7days1": {"dropped": 1, "candidates": 21}},
+        "validation": {"seed_used": 0, "attempts": 1, "window_share": {"7days1": 0.15}},
+    }
+    calls = []
+
+    def fake_prepare(config, force=False):
+        """Record the call and pretend the cache exists."""
+        calls.append((config.train_skip, force))
+        return workdir / "cache" / "abc", False
+
+    monkeypatch.setattr(cli, "prepare_data", fake_prepare)
+    monkeypatch.setattr(cli, "load_json", lambda cache_dir, name: summary)
+
+    assert cli.main(["prepare-data", "--force"]) == 0
+
+    output = capsys.readouterr().out
+    assert calls == [(5, True)]
+    assert "OK (cached)" in output and "train" in output and "1 of 21" in output
