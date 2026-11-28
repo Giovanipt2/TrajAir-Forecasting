@@ -367,7 +367,7 @@ Rules:
   - **resume equivalence:** on CPU, a tiny model trained 4 epochs in one go and one trained 2 epochs, "killed", then resumed for 2 more give the same weights and the same `history.csv`;
   - `best.pt` is the checkpoint of the best validation epoch.
 
-### [ ] 0.7 Metrics
+### [x] 0.7 Metrics
 
 - **Goal:** pure, tested metric functions shared by everything.
 - **Do:**
@@ -768,4 +768,5 @@ Append-only. Date · decision · why.
 - 2026-11-28 · End of epoch (step 2.1) reordered: early-stopping step → `log_epoch` → `best.pt` → scheduler step → `last.pt` (the plan listed the early-stopping step last) · `last.pt` must hold the updated early-stopping and scheduler states and `is_best` needs the early-stopping decision; a crash between the history row and `last.pt` is repaired by truncating `history.csv` on resume.
 - 2026-11-28 · `resolve_run_state` checks the config hash first (a completed or resumable run with another hash is a conflict); `--force` only turns a conflict into a start; a folder without `meta.json` starts · never skip or resume a run under a configuration it was not trained with.
 - 2026-11-28 · Checkpoints load with `weights_only=True` (model weights saved on the CPU, NumPy RNG key stored as a list of ints); RNG capture / restore live in `utils/seed.py` · safe loading of committed `best.pt` files, and checkpoints written on MPS or CUDA load on any machine.
+- 2026-11-28 · Metrics: `err_z` is the mean absolute altitude error; distances are accumulated in float64; `grouped_metrics` aligns predictions, targets and metadata by `window_id` (predictions and targets must cover exactly the same windows, the metadata may hold more) · a different row order between tables can never produce silently wrong numbers.
 - _(next: EDA decisions D-ground, D-alt, D-noise, D-traffic; ablation model choice; test unlock dates)_
