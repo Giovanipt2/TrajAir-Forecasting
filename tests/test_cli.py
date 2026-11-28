@@ -1,17 +1,74 @@
-"""Tests of the ``trajair`` command-line interface (subcommands available so far)."""
+"""Tests of the ``trajair`` command-line interface (EXECUTION_PLAN steps 0.2 and 0.8).
+
+Tests that read configurations or runs work in a temporary folder that holds a copy of the
+repository's ``configs/`` and an empty ``runs/``, used as the working directory.
+"""
+
+import shutil
+from pathlib import Path
 
 import pytest
 
 from trajair_forecasting import cli
+from trajair_forecasting.config import load_run_config
 from trajair_forecasting.data.download import DataIntegrityError
+from trajair_forecasting.registry.checkpoint import last_checkpoint_path
+from trajair_forecasting.registry.run import RunRecord
+from trajair_forecasting.registry.state import plan_runs
+
+REPO_CONFIG_DIR = Path(__file__).resolve().parents[1] / "configs"
+"""The repository's real configuration folder."""
+
+SUBCOMMANDS: tuple[str, ...] = (
+    "download-data",
+    "prepare-data",
+    "tune",
+    "train",
+    "evaluate",
+    "profile",
+    "aggregate",
+    "figures",
+)
+"""Every subcommand of EXECUTION_PLAN §4.3."""
 
 
-def test_download_data_subcommand_is_registered() -> None:
-    """``download-data`` parses and selects its handler."""
-    args = cli.build_parser().parse_args(["download-data"])
+@pytest.fixture
+def workdir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Use a temporary working directory with a copy of the repository's configs.
 
-    assert args.command == "download-data"
-    assert callable(args.handler)
+    Args:
+        tmp_path: Pytest temporary folder.
+        monkeypatch: Pytest fixture used to change the working directory.
+
+    Returns:
+        The working directory.
+    """
+    shutil.copytree(REPO_CONFIG_DIR, tmp_path / "configs")
+    monkeypatch.chdir(tmp_path)
+    return tmp_path
+
+
+def start_run(model: str, seed: int) -> RunRecord:
+    """Start a run of the main experiment in the working directory's ``runs/``.
+
+    Args:
+        model: Model name.
+        seed: Seed of the run.
+
+    Returns:
+        The new run record.
+    """
+    return RunRecord("main", model, seed, load_run_config("main", model, seed))
+
+
+def test_help_lists_every_subcommand(capsys: pytest.CaptureFixture[str]) -> None:
+    """``trajair --help`` lists the eight subcommands of §4.3."""
+    with pytest.raises(SystemExit) as excinfo:
+        cli.main(["--help"])
+
+    output = capsys.readouterr().out
+    assert excinfo.value.code == 0
+    assert all(command in output for command in SUBCOMMANDS)
 
 
 def test_missing_subcommand_is_a_usage_error() -> None:
@@ -20,6 +77,50 @@ def test_missing_subcommand_is_a_usage_error() -> None:
         cli.main([])
 
     assert excinfo.value.code == 2
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["prepare-data"],
+        ["tune", "--model", "gru"],
+        ["profile", "--experiment", "main"],
+        ["aggregate", "--experiment", "main"],
+        ["figures", "--experiment", "main"],
+    ],
+)
+def test_stubs_say_not_implemented_and_fail(
+    argv: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Unimplemented subcommands print a notice with their step and exit with code 1."""
+    assert cli.main(argv) == 1
+    assert "not implemented yet (EXECUTION_PLAN step" in capsys.readouterr().err
+
+
+def test_common_options_are_parsed() -> None:
+    """Model-running subcommands accept --device, --force and --dry-run."""
+    args = cli.build_parser().parse_args(
+        ["train", "--experiment", "main", "--device", "mps", "--force", "--dry-run"]
+    )
+
+    assert (args.device, args.force, args.dry_run) == ("mps", True, True)
+    assert cli.build_parser().parse_args(["tune", "--model", "gru"]).device == "auto"
+
+
+def test_unknown_device_is_a_usage_error() -> None:
+    """A device outside auto / cuda / mps / cpu is rejected by the parser."""
+    with pytest.raises(SystemExit) as excinfo:
+        cli.main(["train", "--experiment", "main", "--device", "gpu"])
+
+    assert excinfo.value.code == 2
+
+
+def test_download_data_subcommand_is_registered() -> None:
+    """``download-data`` parses and selects its handler."""
+    args = cli.build_parser().parse_args(["download-data"])
+
+    assert args.command == "download-data"
+    assert callable(args.handler)
 
 
 def test_download_data_returns_zero_on_success(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -42,3 +143,95 @@ def test_download_data_returns_one_on_failure(
 
     assert cli.main(["download-data"]) == 1
     assert "7days1: expected" in capsys.readouterr().err
+
+
+def test_dry_run_of_a_fresh_experiment(workdir: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Without runs, every run starts; deterministic models plan only one seed."""
+    assert cli.main(["train", "--experiment", "main", "--dry-run"]) == 0
+
+    output = capsys.readouterr().out
+    assert "main/gru/seed_3" in output
+    assert "main/ridge/seed_1" in output
+    assert "main/ridge/seed_2" not in output
+    assert output.strip().endswith("13 runs: 13 start")
+    assert not (workdir / "runs").exists()
+
+
+def test_dry_run_reports_skip_resume_and_conflict(
+    workdir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Completed, interrupted and reconfigured runs get their §4.5 action."""
+    start_run("ridge", 1).finish("completed")
+    interrupted = start_run("gru", 2)
+    last_checkpoint_path(interrupted.run_dir).parent.mkdir(parents=True)
+    last_checkpoint_path(interrupted.run_dir).write_bytes(b"")
+    start_run("mlp", 1)
+    mlp_file = workdir / "configs" / "models" / "mlp.yaml"
+    mlp_file.write_text(mlp_file.read_text().replace("hidden_size: 256", "hidden_size: 128"))
+
+    argv = ["train", "--experiment", "main", "--models", "ridge", "gru", "mlp", "--dry-run"]
+    assert cli.main(argv) == 0
+
+    lines = capsys.readouterr().out.splitlines()
+    assert any(line.split()[:2] == ["skip", "main/ridge/seed_1"] for line in lines)
+    assert any(line.split()[:2] == ["resume", "main/gru/seed_2"] for line in lines)
+    assert any(line.split()[:2] == ["conflict", "main/mlp/seed_1"] for line in lines)
+    assert any(line.split()[:2] == ["start", "main/mlp/seed_2"] for line in lines)
+    assert lines[-1] == "7 runs: 4 start, 1 skip, 1 resume, 1 conflict"
+
+
+def test_force_turns_a_conflict_into_a_start(workdir: Path) -> None:
+    """With --force, a reconfigured run is planned as a restart."""
+    start_run("ridge", 1)
+    ridge_file = workdir / "configs" / "models" / "ridge.yaml"
+    ridge_file.write_text(ridge_file.read_text().replace("alpha: 1.0", "alpha: 10.0"))
+
+    assert [run.action for run in plan_runs("main", ["ridge"])] == ["conflict"]
+    assert [run.action for run in plan_runs("main", ["ridge"], force=True)] == ["start"]
+
+
+def test_dry_run_selects_models_and_seeds(workdir: Path) -> None:
+    """--models and --seeds restrict the plan; repeated values are ignored."""
+    planned = plan_runs("main", ["gru", "knn", "gru"], [2, 3, 2])
+
+    assert [(run.model, run.seed) for run in planned] == [("gru", 2), ("gru", 3), ("knn", 2)]
+
+
+def test_train_rejects_a_model_outside_the_experiment(
+    workdir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A model that is not part of the experiment is a clear error."""
+    assert cli.main(["train", "--experiment", "main", "--models", "lstm", "--dry-run"]) == 1
+    assert "lstm" in capsys.readouterr().err
+
+
+def test_train_without_dry_run_is_not_implemented_yet(
+    workdir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Real training arrives with steps 1.4 / 2.1; nothing is created meanwhile."""
+    assert cli.main(["train", "--experiment", "main", "--models", "ridge"]) == 1
+    assert "not implemented yet" in capsys.readouterr().err
+    assert not (workdir / "runs").exists()
+
+
+def test_evaluate_test_split_is_locked(workdir: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """The test split is refused while the experiment has test_unlocked: false."""
+    assert cli.main(["evaluate", "--experiment", "main", "--split", "test"]) == 1
+
+    assert "locked" in capsys.readouterr().err
+
+
+def test_evaluate_test_split_passes_the_lock_once_unlocked(
+    workdir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """With test_unlocked: true the lock no longer refuses (evaluation itself is a stub)."""
+    main_file = workdir / "configs" / "experiments" / "main.yaml"
+    main_file.write_text(
+        main_file.read_text().replace("test_unlocked: false", "test_unlocked: true")
+    )
+
+    assert cli.main(["evaluate", "--experiment", "main", "--split", "test"]) == 1
+
+    error = capsys.readouterr().err
+    assert "locked" not in error
+    assert "not implemented yet" in error
