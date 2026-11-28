@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING, Any
 import pandas as pd
 
 from trajair_forecasting.config import RunConfig, config_hash, from_yaml, to_yaml
+from trajair_forecasting.registry.checkpoint import CHECKPOINT_DIRNAME
 from trajair_forecasting.utils.env import git_info, machine_info
 from trajair_forecasting.utils.io import (
     append_csv_row,
@@ -250,7 +251,7 @@ class RunRecord:
     @property
     def checkpoint_dir(self) -> Path:
         """Folder of ``best.pt`` and ``last.pt`` (networks only)."""
-        return self.run_dir / "checkpoints"
+        return self.run_dir / CHECKPOINT_DIRNAME
 
     @property
     def meta(self) -> dict[str, Any]:
