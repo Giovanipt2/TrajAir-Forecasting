@@ -1,23 +1,82 @@
-"""Command-line entry point of the ``trajair`` tool.
+"""Command-line entry point of the ``trajair`` tool (EXECUTION_PLAN §4.3, step 0.8).
 
-Only the ``download-data`` subcommand exists so far (EXECUTION_PLAN step 0.2).
-Step 0.8 adds the remaining subcommands (``prepare-data``, ``tune``, ``train``,
-``evaluate``, ``profile``, ``aggregate``, ``figures``) and the common options
-(``--device``, ``--force``, ``--dry-run``).
+Every subcommand of the project is declared here. Implemented so far:
+
+- ``download-data`` (step 0.2);
+- ``train --dry-run``: prints, for each selected run, what the checkpointer would do
+  (start, skip, resume or conflict) without training anything;
+- the test lock of ``evaluate --split test`` (§4.6): refused unless the experiment has
+  ``test_unlocked: true``.
+
+The other subcommands are stubs that print "not implemented yet" (with the step that will
+implement them) and exit with code 1, so that scripts never mistake them for a success.
+Model-running subcommands share the common options ``--device``, ``--force`` and
+``--dry-run``.
 """
 
 import argparse
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
+from trajair_forecasting.config import ConfigError, load_experiment_config
 from trajair_forecasting.data.download import DataIntegrityError, download_data
+from trajair_forecasting.registry.state import plan_runs
+from trajair_forecasting.utils.device import DEVICE_PREFERENCES
+
+Handler = Callable[[argparse.Namespace], int]
+"""Function that runs a subcommand and returns the process exit code."""
+
+ACTION_NOTES: dict[str, str] = {
+    "start": "",
+    "skip": "already completed",
+    "resume": "continues from last.pt",
+    "conflict": "saved configuration differs; only --force restarts it",
+}
+"""Explanation printed next to each planned action by ``train --dry-run``."""
+
+
+def _common_options() -> argparse.ArgumentParser:
+    """Build the parent parser of the options shared by the model-running subcommands.
+
+    Returns:
+        A parser (without help) defining ``--device``, ``--force`` and ``--dry-run``.
+    """
+    parent = argparse.ArgumentParser(add_help=False)
+    parent.add_argument(
+        "--device",
+        choices=DEVICE_PREFERENCES,
+        default="auto",
+        help="device to use (default: auto = CUDA, then MPS, then CPU)",
+    )
+    parent.add_argument(
+        "--force",
+        action="store_true",
+        help="restart runs whose saved configuration differs (only when a human asks)",
+    )
+    parent.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="print what would run, skip or resume, without doing it",
+    )
+    return parent
+
+
+def _experiment_option(parser: argparse.ArgumentParser) -> None:
+    """Add the required ``--experiment`` option to a subcommand parser.
+
+    Args:
+        parser: Subcommand parser.
+    """
+    parser.add_argument(
+        "--experiment", required=True, help="experiment name (configs/experiments/<name>.yaml)"
+    )
 
 
 def build_parser() -> argparse.ArgumentParser:
     """Build the argument parser of the ``trajair`` command.
 
     Returns:
-        A parser with one sub-parser per subcommand; each sub-parser stores its
+        A parser with one sub-parser per subcommand of §4.3; each sub-parser stores its
         handler function in the ``handler`` attribute of the parsed namespace.
     """
     parser = argparse.ArgumentParser(
@@ -25,6 +84,7 @@ def build_parser() -> argparse.ArgumentParser:
         description="TrajAir trajectory forecasting: data, training, evaluation and figures.",
     )
     subparsers = parser.add_subparsers(dest="command", required=True, metavar="command")
+    common = _common_options()
 
     download = subparsers.add_parser(
         "download-data",
@@ -35,14 +95,114 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     download.set_defaults(handler=_run_download_data)
+
+    prepare = subparsers.add_parser(
+        "prepare-data",
+        help="build the window cache from configs/data.yaml",
+        description="Build windows, splits, scalers and the data cache (step 1.3).",
+    )
+    prepare.set_defaults(handler=_not_implemented("prepare-data", "1.3"))
+
+    tune = subparsers.add_parser(
+        "tune",
+        parents=[common],
+        help="search hyperparameters of one model on validation",
+        description="Grid search or Optuna study of one model; writes configs/models/<model>.yaml"
+        " (steps 1.5 and 2.3).",
+    )
+    tune.add_argument("--model", required=True, help="model name (configs/models/<name>.yaml)")
+    tune.add_argument("--trials", type=int, default=20, help="number of Optuna trials (default 20)")
+    tune.set_defaults(handler=_not_implemented("tune", "1.5 / 2.3"))
+
+    train = subparsers.add_parser(
+        "train",
+        parents=[common],
+        help="train the selected runs of an experiment (start / skip / resume automatically)",
+        description=(
+            "Train the selected models and seeds of an experiment. Each run starts, is "
+            "skipped, resumes or stops on a configuration conflict automatically (§4.5)."
+        ),
+    )
+    _experiment_option(train)
+    train.add_argument("--models", nargs="+", help="models to train (default: the experiment's)")
+    train.add_argument(
+        "--seeds", nargs="+", type=int, help="seeds for the networks (default: the experiment's)"
+    )
+    train.set_defaults(handler=_run_train)
+
+    evaluate = subparsers.add_parser(
+        "evaluate",
+        parents=[common],
+        help="compute predictions and metrics from the best checkpoints",
+        description=(
+            "Compute predictions and metrics of an experiment's runs from best.pt (step 1.4). "
+            "The test split is refused unless the experiment has test_unlocked: true."
+        ),
+    )
+    _experiment_option(evaluate)
+    evaluate.add_argument("--split", choices=("val", "test"), default="val", help="default: val")
+    evaluate.set_defaults(handler=_run_evaluate)
+
+    profile = subparsers.add_parser(
+        "profile",
+        parents=[common],
+        help="measure latency and FLOPs (reference M5 only)",
+        description="Measure inference latency and FLOPs of an experiment's runs (step 3.2).",
+    )
+    _experiment_option(profile)
+    profile.set_defaults(handler=_not_implemented("profile", "3.2"))
+
+    aggregate = subparsers.add_parser(
+        "aggregate",
+        help="write results/*.csv and report/tables/*.tex",
+        description="Aggregate an experiment's runs into results and LaTeX tables (step 3.3).",
+    )
+    _experiment_option(aggregate)
+    aggregate.set_defaults(handler=_not_implemented("aggregate", "3.3"))
+
+    figures = subparsers.add_parser(
+        "figures",
+        help="write the report figures",
+        description="Produce the report figures of an experiment (step 3.4).",
+    )
+    _experiment_option(figures)
+    figures.set_defaults(handler=_not_implemented("figures", "3.4"))
     return parser
+
+
+def _not_implemented(command: str, step: str) -> Handler:
+    """Build the handler of a subcommand that is not implemented yet.
+
+    Args:
+        command: Subcommand name.
+        step: EXECUTION_PLAN step that will implement it.
+
+    Returns:
+        A handler that prints a notice on stderr and returns 1.
+    """
+
+    def handler(args: argparse.Namespace) -> int:
+        """Print that the subcommand is not implemented yet.
+
+        Args:
+            args: Parsed command-line arguments (unused).
+
+        Returns:
+            1, since nothing was done.
+        """
+        print(
+            f"trajair {command}: not implemented yet (EXECUTION_PLAN step {step})", file=sys.stderr
+        )
+        return 1
+
+    return handler
 
 
 def _run_download_data(args: argparse.Namespace) -> int:
     """Run the ``download-data`` subcommand.
 
     Args:
-        args: Parsed command-line arguments (unused for now).
+        args: Parsed command-line arguments (unused).
 
     Returns:
         0 when every week passes the check, 1 when a download or check fails.
@@ -53,6 +213,63 @@ def _run_download_data(args: argparse.Namespace) -> int:
         print(f"trajair download-data: {error}", file=sys.stderr)
         return 1
     return 0
+
+
+def _run_train(args: argparse.Namespace) -> int:
+    """Run the ``train`` subcommand (only ``--dry-run`` is implemented so far).
+
+    Args:
+        args: Parsed command-line arguments.
+
+    Returns:
+        0 after a dry run, 1 on a configuration error or when training is requested.
+    """
+    try:
+        planned = plan_runs(args.experiment, args.models, args.seeds, force=args.force)
+    except ConfigError as error:
+        print(f"trajair train: {error}", file=sys.stderr)
+        return 1
+    if not args.dry_run:
+        print(
+            "trajair train: not implemented yet (EXECUTION_PLAN steps 1.4 / 2.1)", file=sys.stderr
+        )
+        return 1
+
+    print(f"Dry run for experiment '{args.experiment}' (nothing is trained):")
+    for run in planned:
+        note = ACTION_NOTES[run.action]
+        name = f"{run.experiment}/{run.model}/seed_{run.seed}"
+        print(f"  {run.action:<9} {name}" + (f"  ({note})" if note else ""))
+    counts = {action: sum(run.action == action for run in planned) for action in ACTION_NOTES}
+    summary = ", ".join(f"{count} {action}" for action, count in counts.items() if count)
+    print(f"{len(planned)} runs: {summary}")
+    return 0
+
+
+def _run_evaluate(args: argparse.Namespace) -> int:
+    """Run the ``evaluate`` subcommand (only the test lock is implemented so far).
+
+    Args:
+        args: Parsed command-line arguments.
+
+    Returns:
+        1: the test split is locked, the configuration is invalid, or evaluation is not
+        implemented yet.
+    """
+    try:
+        experiment = load_experiment_config(args.experiment)
+    except ConfigError as error:
+        print(f"trajair evaluate: {error}", file=sys.stderr)
+        return 1
+    if args.split == "test" and not experiment.test_unlocked:
+        print(
+            f"trajair evaluate: the test set of experiment '{args.experiment}' is locked "
+            "(test_unlocked: false). Unlocking is a human decision recorded in Appendix D.",
+            file=sys.stderr,
+        )
+        return 1
+    print("trajair evaluate: not implemented yet (EXECUTION_PLAN step 1.4)", file=sys.stderr)
+    return 1
 
 
 def main(argv: Sequence[str] | None = None) -> int:

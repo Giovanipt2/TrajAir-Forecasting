@@ -379,7 +379,7 @@ Rules:
   - a perfect prediction gives 0;
   - per-horizon values average to the ADE.
 
-### [ ] 0.8 CLI skeleton
+### [x] 0.8 CLI skeleton
 
 - **Do:** `cli.py` with the subcommands of 4.3 (stubs printing "not implemented yet"), plus the common options. `--dry-run` for `train` prints the planned action (start, skip, resume, conflict) for each selected run.
 - **Done when:** `uv run trajair --help` lists every subcommand.
@@ -769,4 +769,5 @@ Append-only. Date · decision · why.
 - 2026-11-28 · `resolve_run_state` checks the config hash first (a completed or resumable run with another hash is a conflict); `--force` only turns a conflict into a start; a folder without `meta.json` starts · never skip or resume a run under a configuration it was not trained with.
 - 2026-11-28 · Checkpoints load with `weights_only=True` (model weights saved on the CPU, NumPy RNG key stored as a list of ints); RNG capture / restore live in `utils/seed.py` · safe loading of committed `best.pt` files, and checkpoints written on MPS or CUDA load on any machine.
 - 2026-11-28 · Metrics: `err_z` is the mean absolute altitude error; distances are accumulated in float64; `grouped_metrics` aligns predictions, targets and metadata by `window_id` (predictions and targets must cover exactly the same windows, the metadata may hold more) · a different row order between tables can never produce silently wrong numbers.
+- 2026-11-28 · CLI: `--device` / `--force` / `--dry-run` only on the model-running subcommands (`tune`, `train`, `evaluate`, `profile`); stubs exit with code 1; `train` plans deterministic models (physics, classical) on the first selected seed only; the test lock of `evaluate --split test` is enforced from now on; the planning logic is `plan_runs` in `registry/state.py` · options appear only where they mean something, scripts never mistake a stub for a success, and the real `train` (1.4 / 2.1) reuses the same plan.
 - _(next: EDA decisions D-ground, D-alt, D-noise, D-traffic; ablation model choice; test unlock dates)_
