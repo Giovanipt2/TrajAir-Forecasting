@@ -15,7 +15,7 @@ cache's ``scaler.json``; targets are never standardised (EXECUTION_PLAN Appendix
 """
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -36,6 +36,9 @@ class ModelContext:
         x_std: Training standard deviation of each input feature, shape ``(F,)``.
         n_points: Number of predicted points ``T`` (12).
         pred_step: Seconds between two predicted points (10).
+        obs_len: Number of observed input steps (11).
+        figure_windows: Ids of the four fixed validation windows of the per-epoch figures,
+            by kind (``straight``, ``turning``, ``climbing``, ``descending``).
     """
 
     feature_names: list[str]
@@ -43,6 +46,8 @@ class ModelContext:
     x_std: np.ndarray
     n_points: int
     pred_step: int
+    obs_len: int
+    figure_windows: dict[str, str] = field(default_factory=dict)
 
     @classmethod
     def from_cache(cls, cache_dir: Path, config: DataConfig) -> "ModelContext":
@@ -62,6 +67,8 @@ class ModelContext:
             x_std=np.asarray(scaler["x_std"], dtype=np.float32),
             n_points=n_target_points(config),
             pred_step=config.pred_step,
+            obs_len=config.obs_len,
+            figure_windows=load_json(cache_dir, "figure_windows"),
         )
 
     def standardise(self, X: np.ndarray) -> np.ndarray:

@@ -481,7 +481,7 @@ EDA-8 deliberately uses the train folders, not test, so the test set stays untou
 
 ## Phase 2: Neural networks (1–3 Dec)
 
-### [ ] 2.1 Trainer
+### [x] 2.1 Trainer
 
 - **Goal:** one training loop for the three networks, wired to the registry and the checkpointer.
 - **Do:**
@@ -783,4 +783,6 @@ Append-only. Date · decision · why.
 - 2026-11-28 · Network targets are **not standardised**: the loss is the MSE on the offsets in km; inputs stay standardised · a scale per output (the plan's 36) makes a 1 km error at 10 s weigh about 70 times more than at 120 s and a z error 150–185 times more than an x error, against ADE / FDE; a single scale for all outputs is equivalent to no scaling (same minimiser, AdamW is scale-invariant), and the TrajAirNet code does not scale its targets either; offsets in km are already of order 1.
 - 2026-11-29 · Model contract (1.4): every model is a `Forecaster` (`models/base.py`) that receives the raw cache windows, standardises its inputs itself with `ModelContext.standardise` when needed, and returns offsets in km (float32); models are registered by name in `models/__init__.py` (one line each); physics / classical runs are fitted by `training/runner.py` (one `history.csv` row, `metrics.json` with `checkpoint: fitted`), networks by the trainer of 2.1 · one shared path for every model, and each person adds a model in its own file without touching shared code.
 - 2026-11-29 · Grid tuning (`trajair tune`, grids in `tuning/spaces.py`): fits every combination on the training windows, scores validation ADE, writes `runs/tune_<model>/grid.csv` and the best values into `configs/models/<model>.yaml` (comments replaced by a header). Constant velocity: k = 3 (validation ADE 1.810 km vs 1.894 km for k = 1, consistent with EDA-8) · the plan chooses k on validation; Ridge and k-NN (1.5) reuse the same grid machinery.
+- 2026-11-29 · Network contract (2.1, for 2.2): each architecture is a plain `nn.Module` with `__init__(n_features, obs_len, n_points, **params)` and `forward(x: (B, obs_len, F), standardised) -> offsets (B, T, 3) or (B, 3T)` in km, optionally `analytical_flops()`; it is registered with one line, `"<name>": network_forecaster(<Module>)`; `NetworkForecaster` (`models/network.py`) handles standardisation, training, batched prediction, `best.pt` and FLOPs (the module's analytical count if declared, else `FlopCounterMode` on one CPU forward pass) · architectures stay independent of the pipeline, so 2.2 touches no shared code.
+- 2026-11-29 · Trainer details (2.1): raw inputs live on the device and are standardised per batch (so the noise ablation can work on raw positions); shuffling uses the CPU generator (saved in `last.pt`); `train_ade` / `train_fde` on a fixed subset of 10,000 training windows drawn with `default_rng(0)`; validation metrics on every validation window each epoch; warmup lr = lr × epoch / warmup_epochs; the run's training time accumulates across resumes; resuming on another device is allowed but not bit-exact · reproducible resume on one device, cheap epochs (about 0.25 s per epoch for a 98k-parameter MLP on MPS).
 - _(next: ablation model choice; test unlock dates)_

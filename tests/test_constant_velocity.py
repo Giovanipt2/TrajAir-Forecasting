@@ -41,7 +41,7 @@ def context(features: list[str] = FEATURES) -> ModelContext:
         A context with mean 0, std 1, 12 points every 10 s.
     """
     n = len(features)
-    return ModelContext(features, np.zeros(n, np.float32), np.ones(n, np.float32), 12, 10)
+    return ModelContext(features, np.zeros(n, np.float32), np.ones(n, np.float32), 12, 10, 11)
 
 
 def windows_with_velocity(velocities: np.ndarray) -> np.ndarray:
@@ -116,7 +116,7 @@ def test_build_model_knows_registered_models_only() -> None:
 def test_context_standardises_inputs_with_training_statistics() -> None:
     """Standardise applies (X - mean) / std per feature."""
     ctx = ModelContext(
-        ["a", "b"], np.array([1.0, -2.0], np.float32), np.array([2.0, 4.0], np.float32), 12, 10
+        ["a", "b"], np.array([1.0, -2.0], np.float32), np.array([2.0, 4.0], np.float32), 12, 10, 11
     )
     X = np.array([[[3.0, 2.0]]], np.float32)
 
