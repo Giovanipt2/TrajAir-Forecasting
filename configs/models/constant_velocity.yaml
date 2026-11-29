@@ -1,5 +1,5 @@
-# Constant velocity: velocity = mean of the last k displacements (step 1.4).
-# k is chosen on validation from {1, 2, 3, 5} by `trajair tune` (Appendix A).
+# Tuned by `trajair tune --model constant_velocity` on 2026-11-29: grid search on validation ADE
+# (search space: EXECUTION_PLAN Appendix A; results: runs/tune_constant_velocity/grid.csv).
 family: physics
 params:
-  k: 1
+  k: 3
