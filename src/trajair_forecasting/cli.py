@@ -4,6 +4,8 @@ Every subcommand of the project is declared here. Implemented so far:
 
 - ``download-data`` (step 0.2);
 - ``prepare-data`` (step 1.3): windows, validation split, scalers and cache;
+- ``train`` for physics and classical models, ``evaluate --split val`` and ``tune`` for grid
+  models (step 1.4);
 - ``train --dry-run``: prints, for each selected run, what the checkpointer would do
   (start, skip, resume or conflict) without training anything;
 - the test lock of ``evaluate --split test`` (§4.6): refused unless the experiment has
@@ -28,7 +30,13 @@ from trajair_forecasting.config import (
 )
 from trajair_forecasting.data.cache import load_json, prepare_data
 from trajair_forecasting.data.download import DataIntegrityError, download_data
+from trajair_forecasting.evaluation.evaluate import evaluate_run
+from trajair_forecasting.models import MODEL_CLASSES
+from trajair_forecasting.registry.run import list_runs, load_run
 from trajair_forecasting.registry.state import plan_runs
+from trajair_forecasting.training.runner import train_fitted_model
+from trajair_forecasting.tuning.search import grid_search
+from trajair_forecasting.tuning.spaces import GRIDS
 from trajair_forecasting.utils.device import DEVICE_PREFERENCES
 
 Handler = Callable[[argparse.Namespace], int]
@@ -129,7 +137,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     tune.add_argument("--model", required=True, help="model name (configs/models/<name>.yaml)")
     tune.add_argument("--trials", type=int, default=20, help="number of Optuna trials (default 20)")
-    tune.set_defaults(handler=_not_implemented("tune", "1.5 / 2.3"))
+    tune.add_argument(
+        "--experiment", default="main", help="experiment whose data is used (default: main)"
+    )
+    tune.set_defaults(handler=_run_tune)
 
     train = subparsers.add_parser(
         "train",
@@ -158,6 +169,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _experiment_option(evaluate)
     evaluate.add_argument("--split", choices=("val", "test"), default="val", help="default: val")
+    evaluate.add_argument("--models", nargs="+", help="models to evaluate (default: every run)")
     evaluate.set_defaults(handler=_run_evaluate)
 
     profile = subparsers.add_parser(
@@ -300,45 +312,76 @@ def _run_prepare_data(args: argparse.Namespace) -> int:
 
 
 def _run_train(args: argparse.Namespace) -> int:
-    """Run the ``train`` subcommand (only ``--dry-run`` is implemented so far).
+    """Run the ``train`` subcommand.
+
+    Each selected run starts, is skipped or stops on a configuration conflict (§4.5).
+    Physics and classical models are fitted here; networks arrive with step 2.1.
 
     Args:
         args: Parsed command-line arguments.
 
     Returns:
-        0 after a dry run, 1 on a configuration error or when training is requested.
+        0 when every selected run is completed or skipped, 1 otherwise.
     """
     try:
         planned = plan_runs(args.experiment, args.models, args.seeds, force=args.force)
     except ConfigError as error:
         print(f"trajair train: {error}", file=sys.stderr)
         return 1
-    if not args.dry_run:
-        print(
-            "trajair train: not implemented yet (EXECUTION_PLAN steps 1.4 / 2.1)", file=sys.stderr
-        )
-        return 1
+    if args.dry_run:
+        print(f"Dry run for experiment '{args.experiment}' (nothing is trained):")
+        for run in planned:
+            note = ACTION_NOTES[run.action]
+            name = f"{run.experiment}/{run.model}/seed_{run.seed}"
+            print(f"  {run.action:<9} {name}" + (f"  ({note})" if note else ""))
+        counts = {action: sum(run.action == action for run in planned) for action in ACTION_NOTES}
+        summary = ", ".join(f"{count} {action}" for action, count in counts.items() if count)
+        print(f"{len(planned)} runs: {summary}")
+        return 0
 
-    print(f"Dry run for experiment '{args.experiment}' (nothing is trained):")
+    failures = 0
     for run in planned:
-        note = ACTION_NOTES[run.action]
         name = f"{run.experiment}/{run.model}/seed_{run.seed}"
-        print(f"  {run.action:<9} {name}" + (f"  ({note})" if note else ""))
-    counts = {action: sum(run.action == action for run in planned) for action in ACTION_NOTES}
-    summary = ", ".join(f"{count} {action}" for action, count in counts.items() if count)
-    print(f"{len(planned)} runs: {summary}")
-    return 0
+        if run.action == "skip":
+            print(f"skip      {name} (already completed)")
+            continue
+        if run.action == "conflict":
+            print(f"conflict  {name}: {ACTION_NOTES['conflict']}", file=sys.stderr)
+            failures += 1
+            continue
+        config = load_run_config(run.experiment, run.model, run.seed)
+        if config.model.family == "deep":
+            print(f"trajair train: {name}: networks are trained from step 2.1 on", file=sys.stderr)
+            failures += 1
+            continue
+        if config.model.name not in MODEL_CLASSES:
+            print(f"trajair train: {name}: model not implemented yet", file=sys.stderr)
+            failures += 1
+            continue
+        try:
+            record = train_fitted_model(config, run.action)
+        except (KeyError, ValueError, OSError, RuntimeError) as error:
+            print(f"failed    {name}: {error}", file=sys.stderr)
+            failures += 1
+            continue
+        meta = record.meta
+        print(
+            f"completed {name}: validation ADE {meta['best_val_ade']:.3f} km "
+            f"({meta['train_time_s']} s)"
+        )
+    return 1 if failures else 0
 
 
 def _run_evaluate(args: argparse.Namespace) -> int:
-    """Run the ``evaluate`` subcommand (only the test lock is implemented so far).
+    """Run the ``evaluate`` subcommand on the completed runs of an experiment.
+
+    The test split is refused unless the experiment has ``test_unlocked: true`` (§4.6).
 
     Args:
         args: Parsed command-line arguments.
 
     Returns:
-        1: the test split is locked, the configuration is invalid, or evaluation is not
-        implemented yet.
+        0 when every selected completed run was evaluated, 1 otherwise.
     """
     try:
         experiment = load_experiment_config(args.experiment)
@@ -352,8 +395,61 @@ def _run_evaluate(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 1
-    print("trajair evaluate: not implemented yet (EXECUTION_PLAN step 1.4)", file=sys.stderr)
-    return 1
+    runs = [
+        path
+        for path in list_runs(args.experiment)
+        if not args.models or path.parent.name in args.models
+    ]
+    if not runs:
+        print(
+            f"trajair evaluate: no runs found for experiment '{args.experiment}'", file=sys.stderr
+        )
+        return 1
+    failures = 0
+    for path in runs:
+        record = load_run(path)
+        name = f"{args.experiment}/{path.parent.name}/{path.name}"
+        if record.status != "completed":
+            print(f"skip      {name} (status: {record.status})")
+            continue
+        try:
+            metrics = evaluate_run(record, args.split)
+        except (KeyError, ValueError, OSError) as error:
+            print(f"failed    {name}: {error}", file=sys.stderr)
+            failures += 1
+            continue
+        overall = metrics["overall"]
+        print(
+            f"evaluated {name} on {args.split}: ADE {overall['ade']:.3f} km, "
+            f"FDE {overall['fde']:.3f} km ({metrics['n_windows']:,} windows)"
+        )
+    return 1 if failures else 0
+
+
+def _run_tune(args: argparse.Namespace) -> int:
+    """Run the ``tune`` subcommand (grid models so far; Optuna arrives with 1.5 / 2.3).
+
+    Args:
+        args: Parsed command-line arguments.
+
+    Returns:
+        0 when the search completed, 1 otherwise.
+    """
+    if args.model not in GRIDS:
+        print(
+            f"trajair tune: Optuna search for '{args.model}' is not implemented yet "
+            "(EXECUTION_PLAN steps 1.5 / 2.3)",
+            file=sys.stderr,
+        )
+        return 1
+    try:
+        result = grid_search(args.model, experiment=args.experiment)
+    except (ConfigError, KeyError, ValueError, OSError) as error:
+        print(f"trajair tune: {error}", file=sys.stderr)
+        return 1
+    print(result.table.to_string(index=False))
+    print(f"best {result.best_params} -> {result.config_path} (table: {result.results_path})")
+    return 0
 
 
 def main(argv: Sequence[str] | None = None) -> int:

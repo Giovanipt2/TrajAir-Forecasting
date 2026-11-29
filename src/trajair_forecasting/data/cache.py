@@ -31,10 +31,11 @@ import numpy as np
 import pandas as pd
 
 from trajair_forecasting.config import DataConfig
+from trajair_forecasting.data import splits
 from trajair_forecasting.data.download import DEFAULT_DATA_ROOT, SPLITS
 from trajair_forecasting.data.features import PointFeatures, compute_point_features, feature_names
 from trajair_forecasting.data.loader import load_points, scene_files
-from trajair_forecasting.data.splits import VAL_SHARE_TOLERANCE, choose_validation_split
+from trajair_forecasting.data.splits import choose_validation_split
 from trajair_forecasting.data.windows import (
     WindowSet,
     build_window_set,
@@ -191,7 +192,7 @@ def build_cache(
     config: DataConfig,
     data_root: Path = DEFAULT_DATA_ROOT,
     cache_root: Path = DEFAULT_CACHE_ROOT,
-    tolerance: float = VAL_SHARE_TOLERANCE,
+    tolerance: float | None = None,
 ) -> Path:
     """Build the window cache of a data configuration (replacing an existing one).
 
@@ -200,7 +201,7 @@ def build_cache(
         data_root: Folder that contains the week folders.
         cache_root: Root folder of the caches.
         tolerance: Accepted gap between each week's validation window share and
-            ``val_fraction``.
+            ``val_fraction``; defaults to ``splits.VAL_SHARE_TOLERANCE``.
 
     Returns:
         The cache folder ``<cache_root>/<fingerprint>``.
@@ -226,6 +227,8 @@ def build_cache(
     scene_windows = train_scenes.merge(counts, on=["week", "scene"], how="left").fillna(
         {"n_windows": 0}
     )
+    if tolerance is None:
+        tolerance = splits.VAL_SHARE_TOLERANCE
     split = choose_validation_split(
         scene_windows, config.val_fraction, config.split_seed, tolerance
     )

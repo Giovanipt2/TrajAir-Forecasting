@@ -207,7 +207,7 @@ def test_train_rejects_a_model_outside_the_experiment(
 def test_train_without_dry_run_is_not_implemented_yet(
     workdir: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Real training arrives with steps 1.4 / 2.1; nothing is created meanwhile."""
+    """A model without implementation yet (Ridge until step 1.5) fails before touching data."""
     assert cli.main(["train", "--experiment", "main", "--models", "ridge"]) == 1
     assert "not implemented yet" in capsys.readouterr().err
     assert not (workdir / "runs").exists()
@@ -223,7 +223,7 @@ def test_evaluate_test_split_is_locked(workdir: Path, capsys: pytest.CaptureFixt
 def test_evaluate_test_split_passes_the_lock_once_unlocked(
     workdir: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """With test_unlocked: true the lock no longer refuses (evaluation itself is a stub)."""
+    """With test_unlocked: true the lock no longer refuses (here: no runs to evaluate)."""
     main_file = workdir / "configs" / "experiments" / "main.yaml"
     main_file.write_text(
         main_file.read_text().replace("test_unlocked: false", "test_unlocked: true")
@@ -233,7 +233,7 @@ def test_evaluate_test_split_passes_the_lock_once_unlocked(
 
     error = capsys.readouterr().err
     assert "locked" not in error
-    assert "not implemented yet" in error
+    assert "no runs found" in error
 
 
 def test_prepare_data_prints_counts_per_week_and_split(

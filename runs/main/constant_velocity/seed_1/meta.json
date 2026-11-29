@@ -1,0 +1,42 @@
+{
+  "experiment": "main",
+  "model": "constant_velocity",
+  "family": "physics",
+  "seed": 1,
+  "config_hash": "2cc1a75270a52eeb0ebfb81382f9d10ae766b0e3cd4ac9e4e89ccc0cc796c4db",
+  "status": "completed",
+  "created_at": "2026-11-29T15:32:55+00:00",
+  "finished_at": "2026-11-29T15:32:55+00:00",
+  "command": "trajair train --experiment main --models constant_velocity",
+  "git_commit": "0b5da35df0c1f23fc520ba49767d78246f9a9bcf",
+  "git_dirty": false,
+  "machine": "Apple M5 Pro (arm64, macOS-27.2.1)",
+  "device": "cpu",
+  "python": "3.12.13",
+  "torch": "2.15.0",
+  "numpy": "2.5.5",
+  "data_fingerprint": "004a082091d43b0a",
+  "n_train": 67634,
+  "n_val": 57006,
+  "features": [
+    "dpos",
+    "pos",
+    "wind"
+  ],
+  "ground_filter": {
+    "rule": "whole_window",
+    "max_speed_mps": 11.0
+  },
+  "n_params": 0,
+  "checkpoint_bytes": null,
+  "flops_per_sample": null,
+  "flops_method": null,
+  "epochs_run": 1,
+  "best_epoch": 1,
+  "best_val_ade": 1.8097994304236968,
+  "stopped_by": "fit",
+  "train_time_s": 0.0,
+  "profile": null,
+  "test_evaluated_at": null,
+  "trial_number": null
+}
