@@ -5,7 +5,7 @@ Every subcommand of the project is declared here. Implemented so far:
 - ``download-data`` (step 0.2);
 - ``prepare-data`` (step 1.3): windows, validation split, scalers and cache;
 - ``train`` for physics and classical models, ``evaluate --split val`` and ``tune`` for grid
-  models (step 1.4);
+  models (step 1.4); ``train`` for networks, with automatic resume (step 2.1);
 - ``train --dry-run``: prints, for each selected run, what the checkpointer would do
   (start, skip, resume or conflict) without training anything;
 - the test lock of ``evaluate --split test`` (§4.6): refused unless the experiment has
@@ -34,10 +34,10 @@ from trajair_forecasting.evaluation.evaluate import evaluate_run
 from trajair_forecasting.models import MODEL_CLASSES
 from trajair_forecasting.registry.run import list_runs, load_run
 from trajair_forecasting.registry.state import plan_runs
-from trajair_forecasting.training.runner import train_fitted_model
+from trajair_forecasting.training.runner import train_fitted_model, train_network
 from trajair_forecasting.tuning.search import grid_search
 from trajair_forecasting.tuning.spaces import GRIDS
-from trajair_forecasting.utils.device import DEVICE_PREFERENCES
+from trajair_forecasting.utils.device import DEVICE_PREFERENCES, get_device
 
 Handler = Callable[[argparse.Namespace], int]
 """Function that runs a subcommand and returns the process exit code."""
@@ -314,8 +314,8 @@ def _run_prepare_data(args: argparse.Namespace) -> int:
 def _run_train(args: argparse.Namespace) -> int:
     """Run the ``train`` subcommand.
 
-    Each selected run starts, is skipped or stops on a configuration conflict (§4.5).
-    Physics and classical models are fitted here; networks arrive with step 2.1.
+    Each selected run starts, resumes, is skipped or stops on a configuration conflict (§4.5).
+    Physics and classical models are fitted in one go; networks go through the trainer.
 
     Args:
         args: Parsed command-line arguments.
@@ -350,17 +350,16 @@ def _run_train(args: argparse.Namespace) -> int:
             failures += 1
             continue
         config = load_run_config(run.experiment, run.model, run.seed)
-        if config.model.family == "deep":
-            print(f"trajair train: {name}: networks are trained from step 2.1 on", file=sys.stderr)
-            failures += 1
-            continue
         if config.model.name not in MODEL_CLASSES:
             print(f"trajair train: {name}: model not implemented yet", file=sys.stderr)
             failures += 1
             continue
         try:
-            record = train_fitted_model(config, run.action)
-        except (KeyError, ValueError, OSError, RuntimeError) as error:
+            if config.model.family == "deep":
+                record = train_network(config, run.action, get_device(args.device))
+            else:
+                record = train_fitted_model(config, run.action)
+        except (KeyError, ValueError, OSError, RuntimeError, FloatingPointError) as error:
             print(f"failed    {name}: {error}", file=sys.stderr)
             failures += 1
             continue
