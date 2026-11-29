@@ -452,7 +452,7 @@ EDA-8 deliberately uses the train folders, not test, so the test set stays untou
   - the fingerprint changes when the config changes and is stable otherwise;
   - scalers are computed on train only.
 
-### [ ] 1.4 Constant velocity and the evaluation path
+### [x] 1.4 Constant velocity and the evaluation path
 
 - **Goal:** the first model through the full pipeline (train → registry → evaluate → metrics). It validates everything before the expensive models.
 - **Do:**
@@ -781,4 +781,6 @@ Append-only. Date · decision · why.
 - 2026-11-28 · Ridge uses the 68 features standardised with the training statistics of `scaler.json`; the classical models' targets stay unscaled · α penalises every coefficient alike, so features in different units must share one scale; scaling the targets changes neither Ridge nor k-NN predictions, and trees (LightGBM) are scale-invariant.
 - 2026-11-28 · Correcting `z` with the METAR altimeter setting is recorded as future work (EDA_FINDINGS EDA-4, PROJECT_PLAN §2 and §4.3), not applied · the physics checks out (most common pattern altitude 1,900 ft as is, 2,220 ft corrected, 2,248 ft published) but the processed scenes carry no time, and recovering it from the raw files failed for many days.
 - 2026-11-28 · Network targets are **not standardised**: the loss is the MSE on the offsets in km; inputs stay standardised · a scale per output (the plan's 36) makes a 1 km error at 10 s weigh about 70 times more than at 120 s and a z error 150–185 times more than an x error, against ADE / FDE; a single scale for all outputs is equivalent to no scaling (same minimiser, AdamW is scale-invariant), and the TrajAirNet code does not scale its targets either; offsets in km are already of order 1.
+- 2026-11-29 · Model contract (1.4): every model is a `Forecaster` (`models/base.py`) that receives the raw cache windows, standardises its inputs itself with `ModelContext.standardise` when needed, and returns offsets in km (float32); models are registered by name in `models/__init__.py` (one line each); physics / classical runs are fitted by `training/runner.py` (one `history.csv` row, `metrics.json` with `checkpoint: fitted`), networks by the trainer of 2.1 · one shared path for every model, and each person adds a model in its own file without touching shared code.
+- 2026-11-29 · Grid tuning (`trajair tune`, grids in `tuning/spaces.py`): fits every combination on the training windows, scores validation ADE, writes `runs/tune_<model>/grid.csv` and the best values into `configs/models/<model>.yaml` (comments replaced by a header). Constant velocity: k = 3 (validation ADE 1.810 km vs 1.894 km for k = 1, consistent with EDA-8) · the plan chooses k on validation; Ridge and k-NN (1.5) reuse the same grid machinery.
 - _(next: ablation model choice; test unlock dates)_
