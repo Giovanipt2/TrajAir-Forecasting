@@ -1,0 +1,42 @@
+{
+  "experiment": "main",
+  "model": "gru",
+  "family": "deep",
+  "seed": 0,
+  "config_hash": "02315fd68f3b2c344d57d467ebd9ff229ba6c1c4b918df0240e5f09af939a10e",
+  "status": "completed",
+  "created_at": "2026-11-30T15:21:38+00:00",
+  "finished_at": "2026-11-30T15:22:26+00:00",
+  "command": "trajair tune --model gru --trials 20 --device auto",
+  "git_commit": "039e292053388774e2af16ab39faac059c43aab9",
+  "git_dirty": false,
+  "machine": "Apple M5 Pro (arm64, macOS-27.2.1)",
+  "device": "mps",
+  "python": "3.12.13",
+  "torch": "2.15.0",
+  "numpy": "2.5.5",
+  "data_fingerprint": "004a082091d43b0a",
+  "n_train": 67634,
+  "n_val": 57006,
+  "features": [
+    "dpos",
+    "pos",
+    "wind"
+  ],
+  "ground_filter": {
+    "rule": "whole_window",
+    "max_speed_mps": 11.0
+  },
+  "n_params": 866852,
+  "checkpoint_bytes": null,
+  "flops_per_sample": null,
+  "flops_method": null,
+  "epochs_run": 17,
+  "best_epoch": 9,
+  "best_val_ade": 0.6474185013533926,
+  "stopped_by": "pruned",
+  "train_time_s": 47.37,
+  "profile": null,
+  "test_evaluated_at": null,
+  "trial_number": 19
+}
