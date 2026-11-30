@@ -9,10 +9,13 @@ networks) are defined in :data:`OPTUNA_SPACES` and sampled per trial via
 from collections.abc import Callable
 from typing import Any
 
+import numpy as np
 import optuna
 
 GRIDS: dict[str, dict[str, list[Any]]] = {
     "constant_velocity": {"k": [1, 2, 3, 5]},
+    "ridge": {"alpha": [float(10.0**e) for e in np.linspace(-3, 3, 13)]},
+    "knn": {"n_neighbors": [1, 3, 5, 10, 20, 50], "weights": ["uniform", "distance"]},
 }
 """Model name -> {hyperparameter: values}."""
 

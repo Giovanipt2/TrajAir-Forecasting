@@ -8,6 +8,7 @@ import shutil
 from pathlib import Path
 
 import pytest
+import yaml
 
 from trajair_forecasting import cli
 from trajair_forecasting.config import load_run_config
@@ -188,7 +189,9 @@ def test_force_turns_a_conflict_into_a_start(workdir: Path) -> None:
     """With --force, a reconfigured run is planned as a restart."""
     start_run("ridge", 1)
     ridge_file = workdir / "configs" / "models" / "ridge.yaml"
-    ridge_file.write_text(ridge_file.read_text().replace("alpha: 1.0", "alpha: 10.0"))
+    cfg = yaml.safe_load(ridge_file.read_text())
+    cfg["params"]["alpha"] = float(cfg["params"]["alpha"]) + 10.0
+    ridge_file.write_text(yaml.safe_dump(cfg, sort_keys=False))
 
     assert [run.action for run in plan_runs("main", ["ridge"])] == ["conflict"]
     assert [run.action for run in plan_runs("main", ["ridge"], force=True)] == ["start"]
@@ -210,10 +213,11 @@ def test_train_rejects_a_model_outside_the_experiment(
 
 
 def test_train_without_dry_run_is_not_implemented_yet(
-    workdir: Path, capsys: pytest.CaptureFixture[str]
+    workdir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """A model without implementation yet (Ridge until step 1.5) fails before touching data."""
-    assert cli.main(["train", "--experiment", "main", "--models", "ridge"]) == 1
+    """An unimplemented model fails before touching data."""
+    monkeypatch.delitem(cli.MODEL_CLASSES, "mlp", raising=False)
+    assert cli.main(["train", "--experiment", "main", "--models", "mlp"]) == 1
     assert "not implemented yet" in capsys.readouterr().err
     assert not (workdir / "runs").exists()
 
