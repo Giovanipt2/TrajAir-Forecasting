@@ -83,7 +83,6 @@ def test_missing_subcommand_is_a_usage_error() -> None:
 @pytest.mark.parametrize(
     "argv",
     [
-        ["tune", "--model", "gru"],
         ["profile", "--experiment", "main"],
         ["aggregate", "--experiment", "main"],
         ["figures", "--experiment", "main"],
@@ -95,6 +94,12 @@ def test_stubs_say_not_implemented_and_fail(
     """Unimplemented subcommands print a notice with their step and exit with code 1."""
     assert cli.main(argv) == 1
     assert "not implemented yet (EXECUTION_PLAN step" in capsys.readouterr().err
+
+
+def test_tune_unknown_model_fails(capsys: pytest.CaptureFixture[str]) -> None:
+    """``trajair tune`` rejects models without a grid or Optuna search space."""
+    assert cli.main(["tune", "--model", "unknown"]) == 1
+    assert "no search space" in capsys.readouterr().err
 
 
 def test_common_options_are_parsed() -> None:

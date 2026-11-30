@@ -285,3 +285,15 @@ def test_classical_run_records_its_family(tmp_path: Path) -> None:
 
     assert record.meta["family"] == "classical"
     assert record.read_history()["fit_time_s"].tolist() == [3.5]
+
+
+def test_explicit_run_dir_writes_trial_folder(tmp_path: Path) -> None:
+    """``RunRecord(..., run_dir=...)`` writes directly to the given folder (Optuna trials)."""
+    trial_dir = tmp_path / "optuna_gru" / "trial_000"
+    record = RunRecord("main", "gru", 1, run_config("gru", 1), run_dir=trial_dir)
+    record.update_meta(trial_number=0)
+    record.finish("completed")
+
+    assert record.run_dir == trial_dir
+    assert (trial_dir / "config.yaml").is_file()
+    assert load_run(trial_dir).meta["trial_number"] == 0
