@@ -165,6 +165,7 @@ class RunRecord:
         config: RunConfig,
         *,
         runs_root: Path = DEFAULT_RUNS_ROOT,
+        run_dir: Path | None = None,
         device: "torch.device | str | None" = None,
         command: str | None = None,
         overwrite: bool = False,
@@ -176,7 +177,9 @@ class RunRecord:
             model: Model name; must match ``config``.
             seed: Seed of the run; must match ``config``.
             config: Resolved run configuration.
-            runs_root: Root folder of all runs.
+            runs_root: Root folder of all runs (ignored when ``run_dir`` is given).
+            run_dir: Explicit run folder, used by Optuna light runs
+                (``runs/optuna_<model>/trial_<nnn>``); defaults to ``run_dir_for(...)``.
             device: Device used by the run, recorded in ``meta.json``.
             command: Command line recorded in ``meta.json``; defaults to the current one.
             overwrite: Delete an existing folder of the same run first. Only the
@@ -192,14 +195,16 @@ class RunRecord:
             raise ValueError(
                 f"run ({experiment}, {model}, {seed}) does not match its config {expected}"
             )
-        run_dir = run_dir_for(experiment, model, seed, runs_root)
-        if run_dir.exists():
+        resolved_dir = Path(run_dir) if run_dir is not None else run_dir_for(
+            experiment, model, seed, runs_root
+        )
+        if resolved_dir.exists():
             if not overwrite:
-                raise FileExistsError(f"run folder already exists: {run_dir}")
-            shutil.rmtree(run_dir)
-        run_dir.mkdir(parents=True)
+                raise FileExistsError(f"run folder already exists: {resolved_dir}")
+            shutil.rmtree(resolved_dir)
+        resolved_dir.mkdir(parents=True)
 
-        self.run_dir = run_dir
+        self.run_dir = resolved_dir
         self.config = config
         self._meta: dict[str, Any] = dict.fromkeys(META_FIELDS)
         self._meta.update(

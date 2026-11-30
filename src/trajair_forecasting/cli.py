@@ -35,8 +35,9 @@ from trajair_forecasting.models import MODEL_CLASSES
 from trajair_forecasting.registry.run import list_runs, load_run
 from trajair_forecasting.registry.state import plan_runs
 from trajair_forecasting.training.runner import train_fitted_model, train_network
+from trajair_forecasting.tuning.optuna_search import optuna_search
 from trajair_forecasting.tuning.search import grid_search
-from trajair_forecasting.tuning.spaces import GRIDS
+from trajair_forecasting.tuning.spaces import GRIDS, OPTUNA_SPACES
 from trajair_forecasting.utils.device import DEVICE_PREFERENCES, get_device
 
 Handler = Callable[[argparse.Namespace], int]
@@ -426,7 +427,7 @@ def _run_evaluate(args: argparse.Namespace) -> int:
 
 
 def _run_tune(args: argparse.Namespace) -> int:
-    """Run the ``tune`` subcommand (grid models so far; Optuna arrives with 1.5 / 2.3).
+    """Run the ``tune`` subcommand (grid search or Optuna study on validation).
 
     Args:
         args: Parsed command-line arguments.
@@ -434,21 +435,32 @@ def _run_tune(args: argparse.Namespace) -> int:
     Returns:
         0 when the search completed, 1 otherwise.
     """
-    if args.model not in GRIDS:
-        print(
-            f"trajair tune: Optuna search for '{args.model}' is not implemented yet "
-            "(EXECUTION_PLAN steps 1.5 / 2.3)",
-            file=sys.stderr,
-        )
-        return 1
     try:
-        result = grid_search(args.model, experiment=args.experiment)
+        if args.model in GRIDS:
+            result = grid_search(args.model, experiment=args.experiment)
+            print(result.table.to_string(index=False))
+            print(
+                f"best {result.best_params} -> {result.config_path} (table: {result.results_path})"
+            )
+            return 0
+        if args.model in OPTUNA_SPACES:
+            result = optuna_search(
+                args.model,
+                trials=args.trials,
+                experiment=args.experiment,
+                device=args.device,
+            )
+            print(
+                f"best val ADE {result.best_value:.3f} km {result.best_params} "
+                f"-> {result.config_path} (study: {result.storage_path})"
+            )
+            return 0
+        raise KeyError(
+            f"no search space for '{args.model}'; available: {sorted([*GRIDS, *OPTUNA_SPACES])}"
+        )
     except (ConfigError, KeyError, ValueError, OSError) as error:
         print(f"trajair tune: {error}", file=sys.stderr)
         return 1
-    print(result.table.to_string(index=False))
-    print(f"best {result.best_params} -> {result.config_path} (table: {result.results_path})")
-    return 0
 
 
 def main(argv: Sequence[str] | None = None) -> int:
