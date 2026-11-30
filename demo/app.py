@@ -608,12 +608,18 @@ def _render_simulation_tab(
                 err_rows.append(
                     {
                         "Model": model_info(mname).label,
-                        "ADE (m)": round(float(dists.mean() * 1000.0), 0),
-                        "FDE (m)": round(float(dists[-1] * 1000.0), 0),
-                        "|dz| (m)": round(float(np.abs(p[:, 2] - truth[:, 2]).mean() * 1000.0), 0),
+                        "ADE": int(round(float(dists.mean() * 1000.0))),
+                        "FDE": int(round(float(dists[-1] * 1000.0))),
+                        "|dz|": int(round(float(np.abs(p[:, 2] - truth[:, 2]).mean() * 1000.0))),
                     }
                 )
-            st.dataframe(pd.DataFrame(err_rows), hide_index=True, width="stretch", height=95)
+            st.caption("Errors at current frame (m)")
+            st.dataframe(
+                pd.DataFrame(err_rows),
+                hide_index=True,
+                width="stretch",
+                height=min(215, 38 + 35 * len(err_rows)),
+            )
         else:
             st.info("No prediction window at this frame (segment end < 120s or ground).")
 
@@ -626,7 +632,7 @@ def _render_simulation_tab(
             obs_len=data_cfg.obs_len,
             pred_step=data_cfg.pred_step,
             whatif_predictions=whatif_preds,
-            height=210,
+            height=180,
             show_legend=False,
         )
         _chart(alt_fig)
@@ -635,7 +641,7 @@ def _render_simulation_tab(
             truth = windows.P_true[int(row_idx)]
             win_preds = {m: arr[int(row_idx)] for m, arr in predictions.items()}
             wh_fig = window_horizon_figure(
-                truth, win_preds, pred_step=data_cfg.pred_step, height=200, show_legend=False
+                truth, win_preds, pred_step=data_cfg.pred_step, height=175, show_legend=False
             )
             _chart(wh_fig)
 
