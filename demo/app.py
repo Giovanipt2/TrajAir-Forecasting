@@ -237,6 +237,11 @@ def _get_predictions(
 # --------------------------------------------------------------------------- UI helpers
 
 
+def _chart(fig) -> None:
+    """Render a Plotly figure without Streamlit theme overrides or floating toolbar."""
+    st.plotly_chart(fig, width="stretch", theme=None, config=PLOTLY_CONFIG)
+
+
 def _jump_to_window(window_id: str, catalog: pd.DataFrame, split: str) -> None:
     """Update session state to point the replay tab to ``window_id``."""
     skey, aid, t = scene_key_of(window_id)
@@ -571,7 +576,7 @@ def _render_simulation_tab(
                 obs_len=data_cfg.obs_len,
                 step_s=2,
             )
-        st.plotly_chart(fig, width="stretch", config=PLOTLY_CONFIG)
+        _chart(fig)
 
     # ---------------------------------------- RIGHT: Telemetry + Window Errors + Synced Charts
     with right_col:
@@ -623,7 +628,7 @@ def _render_simulation_tab(
             height=210,
             show_legend=False,
         )
-        st.plotly_chart(alt_fig, width="stretch", config=PLOTLY_CONFIG)
+        _chart(alt_fig)
 
         if row_idx is not None and predictions:
             truth = windows.P_true[int(row_idx)]
@@ -631,7 +636,7 @@ def _render_simulation_tab(
             wh_fig = window_horizon_figure(
                 truth, win_preds, pred_step=data_cfg.pred_step, height=200, show_legend=False
             )
-            st.plotly_chart(wh_fig, width="stretch", config=PLOTLY_CONFIG)
+            _chart(wh_fig)
 
 
 # --------------------------------------------------------------------------- Tab 2: Results
@@ -708,11 +713,7 @@ def _render_results_tab(experiment: str, split: str, runs: list, data_cfg) -> No
             value=False,
             help="Percentage error change relative to Constant Velocity at each horizon.",
         )
-        st.plotly_chart(
-            horizon_comparison_figure(hdf, unit=unit, relative_to_physics=rel),
-            width="stretch",
-            config=PLOTLY_CONFIG,
-        )
+        _chart(horizon_comparison_figure(hdf, unit=unit, relative_to_physics=rel))
 
     with c2:
         cost_opts = [
@@ -729,31 +730,19 @@ def _render_results_tab(experiment: str, split: str, runs: list, data_cfg) -> No
                 index=0,
                 format_func=lambda c: _COST_LABELS.get(c, c),
             )
-            st.plotly_chart(
-                accuracy_vs_cost_figure(summary, x_col=x_col, y_col="ade_mean", log_x=True),
-                width="stretch",
-                config=PLOTLY_CONFIG,
-            )
+            _chart(accuracy_vs_cost_figure(summary, x_col=x_col, y_col="ade_mean", log_x=True))
         else:
             st.info("Accuracy vs Cost scatter appears once models with cost metadata run.")
 
     b1, b2, b3 = st.columns(3)
     with b1:
         tdf = grouped_table(runs, split, "by_traffic")
-        st.plotly_chart(
-            grouped_breakdown_figure(tdf, metric="ade", title="Alone vs Traffic (< 2 km)"),
-            width="stretch",
-            config=PLOTLY_CONFIG,
-        )
+        _chart(grouped_breakdown_figure(tdf, metric="ade", title="Alone vs Traffic (< 2 km)"))
     with b2:
         wdf = grouped_table(runs, split, "by_week")
-        st.plotly_chart(
-            grouped_breakdown_figure(wdf, metric="ade", title="ADE across the 4 Recorded Weeks"),
-            width="stretch",
-            config=PLOTLY_CONFIG,
-        )
+        _chart(grouped_breakdown_figure(wdf, metric="ade", title="ADE across the 4 Recorded Weeks"))
     with b3:
-        st.plotly_chart(horizontal_vertical_figure(summary), width="stretch", config=PLOTLY_CONFIG)
+        _chart(horizontal_vertical_figure(summary))
 
     hist = history_table(runs)
     if not hist.empty:
@@ -761,9 +750,7 @@ def _render_results_tab(experiment: str, split: str, runs: list, data_cfg) -> No
             "Training metric",
             [c for c in ("val_ade", "val_fde", "val_loss", "train_loss", "lr") if c in hist],
         )
-        st.plotly_chart(
-            training_curves_figure(hist, metric=metric_col), width="stretch", config=PLOTLY_CONFIG
-        )
+        _chart(training_curves_figure(hist, metric=metric_col))
 
 
 # --------------------------------------------------------------------------- Tab 3: Ablations
@@ -782,11 +769,7 @@ def _render_ablations_tab(split: str) -> None:
             st.info("No ablation runs (`runs/abl_*`) yet. Results will appear automatically.")
             return
         metric_choice = st.radio("Metric", ["ade_mean", "fde_mean"], horizontal=True)
-        st.plotly_chart(
-            ablation_comparison_figure(abl_df, metric=metric_choice),
-            width="stretch",
-            config=PLOTLY_CONFIG,
-        )
+        _chart(ablation_comparison_figure(abl_df, metric=metric_choice))
         cols = [
             c
             for c in (
@@ -835,10 +818,8 @@ def _render_eda_tab(cache_dir: Path, data_cfg) -> None:
         )
         is_3d = c3.checkbox("3D view", value=False)
         eda_pts = _cached_eda_points(tuple(data_cfg.weeks))
-        st.plotly_chart(
-            eda_traffic_map_figure(eda_pts, wind_filter=w_filt, speed_filter=s_filt, view_3d=is_3d),
-            width="stretch",
-            config=PLOTLY_CONFIG,
+        _chart(
+            eda_traffic_map_figure(eda_pts, wind_filter=w_filt, speed_filter=s_filt, view_3d=is_3d)
         )
 
     with right:

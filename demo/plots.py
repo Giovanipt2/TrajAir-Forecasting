@@ -128,7 +128,7 @@ def _layout_base(
     *,
     show_legend: bool = True,
     legend_side: str = "top",
-    top_margin: int = 86,
+    top_margin: int = 96,
     bottom_margin: int = 42,
     right_margin: int = 18,
 ) -> dict[str, Any]:
