@@ -1,0 +1,58 @@
+experiment:
+  name: main
+  models:
+  - constant_velocity
+  - ridge
+  - knn
+  - lightgbm
+  - mlp
+  - gru
+  - transformer
+  seeds:
+  - 1
+  - 2
+  - 3
+  test_unlocked: false
+  overrides: {}
+model:
+  name: mlp
+  family: deep
+  params:
+    num_layers: 2
+    hidden_size: 256
+    dropout: 0.17284720032535106
+seed: 0
+data:
+  weeks:
+  - 7days1
+  - 7days2
+  - 7days3
+  - 7days4
+  obs_len: 11
+  pred_horizon: 120
+  pred_step: 10
+  train_skip: 5
+  eval_skip: 1
+  val_fraction: 0.15
+  split_seed: 0
+  features:
+  - dpos
+  - pos
+  - wind
+  ground_filter:
+    rule: whole_window
+    max_speed_mps: 11.0
+  traffic_radius_km: 2.0
+  neighbor_features: false
+train:
+  optimizer: adamw
+  lr: 0.0007490619216006569
+  weight_decay: 0.0001
+  batch_size: 512
+  max_epochs: 60
+  patience: 8
+  grad_clip: 1.0
+  scheduler:
+    warmup_epochs: 3
+    plateau_factor: 0.5
+    plateau_patience: 5

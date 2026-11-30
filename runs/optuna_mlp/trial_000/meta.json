@@ -1,0 +1,42 @@
+{
+  "experiment": "main",
+  "model": "mlp",
+  "family": "deep",
+  "seed": 0,
+  "config_hash": "58949ecff28902717db20272fcb986137d96d0272d462c8ef37dfae9dc575fe1",
+  "status": "completed",
+  "created_at": "2026-11-30T14:50:49+00:00",
+  "finished_at": "2026-11-30T14:51:13+00:00",
+  "command": "trajair tune --model mlp --trials 20 --device auto",
+  "git_commit": "039e292053388774e2af16ab39faac059c43aab9",
+  "git_dirty": false,
+  "machine": "Apple M5 Pro (arm64, macOS-27.2.1)",
+  "device": "mps",
+  "python": "3.12.13",
+  "torch": "2.15.0",
+  "numpy": "2.5.5",
+  "data_fingerprint": "004a082091d43b0a",
+  "n_train": 67634,
+  "n_val": 57006,
+  "features": [
+    "dpos",
+    "pos",
+    "wind"
+  ],
+  "ground_filter": {
+    "rule": "whole_window",
+    "max_speed_mps": 11.0
+  },
+  "n_params": 326692,
+  "checkpoint_bytes": null,
+  "flops_per_sample": null,
+  "flops_method": null,
+  "epochs_run": 30,
+  "best_epoch": 22,
+  "best_val_ade": 0.6720912865760691,
+  "stopped_by": "early_stopping",
+  "train_time_s": 23.6,
+  "profile": null,
+  "test_evaluated_at": null,
+  "trial_number": 0
+}
