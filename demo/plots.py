@@ -129,12 +129,14 @@ def _layout_base(
     *,
     show_legend: bool = True,
     legend_side: str = "top",
+    legend_y: float | None = None,
     top_margin: int = 96,
     bottom_margin: int = 42,
     right_margin: int = 18,
 ) -> dict[str, Any]:
     """Return common clean Plotly layout defaults without overlapping legends."""
     use_right = show_legend and legend_side == "right"
+    use_bottom = show_legend and legend_side == "bottom"
     layout: dict[str, Any] = {
         "title": {
             "text": title,
@@ -148,7 +150,7 @@ def _layout_base(
         "margin": {
             "l": 48,
             "r": 170 if use_right else right_margin,
-            "t": 48 if (not show_legend or use_right) else top_margin,
+            "t": 46 if (not show_legend or use_right or use_bottom) else top_margin,
             "b": bottom_margin,
         },
         "template": "plotly_white",
@@ -160,10 +162,21 @@ def _layout_base(
             layout["legend"] = {
                 "orientation": "v",
                 "yanchor": "top",
-                "y": 0.98,
+                "y": 0.98 if legend_y is None else legend_y,
                 "xanchor": "left",
                 "x": 1.02,
                 "font": {"size": 11},
+                "itemsizing": "constant",
+                "traceorder": "normal",
+            }
+        elif use_bottom:
+            layout["legend"] = {
+                "orientation": "h",
+                "yanchor": "top",
+                "y": -0.15 if legend_y is None else legend_y,
+                "xanchor": "center",
+                "x": 0.5,
+                "font": {"size": 10.5},
                 "itemsizing": "constant",
                 "traceorder": "normal",
             }
@@ -171,7 +184,7 @@ def _layout_base(
             layout["legend"] = {
                 "orientation": "h",
                 "yanchor": "bottom",
-                "y": 1.02,
+                "y": 1.02 if legend_y is None else legend_y,
                 "xanchor": "center",
                 "x": 0.5,
                 "font": {"size": 10},
@@ -491,7 +504,9 @@ def scene_figure_2d(
         title or f"KBTP Top View — {week} · scene {scene_num} · {icao(aircraft_id)} · t={t}s"
     )
     fig.update_layout(
-        **_layout_base(fig_title, height=height, legend_side="right", bottom_margin=44)
+        **_layout_base(
+            fig_title, height=height, legend_side="bottom", legend_y=-0.15, bottom_margin=92
+        )
     )
     fig.update_xaxes(title_text="x along runway (km)", range=xr, zeroline=True)
     fig.update_yaxes(
@@ -769,7 +784,9 @@ def scene_figure_3d(
         title or f"KBTP 3D Airspace — {week} · scene {scene_num} · {icao(aircraft_id)} · t={t}s"
     )
     fig.update_layout(
-        **_layout_base(fig_title, height=height, legend_side="right", bottom_margin=20),
+        **_layout_base(
+            fig_title, height=height, legend_side="bottom", legend_y=-0.04, bottom_margin=72
+        ),
         scene={
             "xaxis": {"title": "x along runway (km)", "range": xr},
             "yaxis": {"title": "y across runway (km)", "range": yr},
@@ -952,16 +969,17 @@ def scene_animation_2d(
     fig.update_layout(
         **_layout_base(
             f"TrajAir Replay Animation — {week} · scene {scene_num} · {icao(aircraft_id)}",
-            height=560,
-            legend_side="right",
-            bottom_margin=95,
+            height=580,
+            legend_side="bottom",
+            legend_y=-0.16,
+            bottom_margin=148,
         ),
         updatemenus=[
             {
                 "type": "buttons",
                 "showactive": False,
                 "x": 0.0,
-                "y": -0.20,
+                "y": -0.32,
                 "xanchor": "left",
                 "yanchor": "top",
                 "direction": "left",
@@ -998,7 +1016,7 @@ def scene_animation_2d(
                 "active": 0,
                 "x": 0.16,
                 "len": 0.84,
-                "y": -0.20,
+                "y": -0.32,
                 "pad": {"b": 10, "t": 10},
                 "currentvalue": {"prefix": "Frame t = ", "suffix": " s", "font": {"size": 12}},
                 "steps": [
