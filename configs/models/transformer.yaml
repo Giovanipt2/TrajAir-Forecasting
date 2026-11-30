@@ -1,22 +1,21 @@
-# Transformer encoder: [CLS] token, learned positions, pre-norm, no causal mask (step 2.2).
-# Initial values (EXECUTION_PLAN 2.1 defaults; params at the middle of the Appendix A
-# search space); `trajair tune` writes the best Optuna trial.
+# Tuned by `trajair tune --model transformer` on 2026-11-30: Optuna search on validation ADE
+# (search space: EXECUTION_PLAN Appendix A; study: runs/optuna_transformer/study.db).
 family: deep
 params:
-  d_model: 64
+  d_model: 128
   num_heads: 4
-  num_layers: 2
-  ff_mult: 4                # feed-forward width = ff_mult x d_model
-  dropout: 0.1
+  num_layers: 1
+  ff_mult: 2
+  dropout: 0.09539495381819281
 train:
   optimizer: adamw
-  lr: 1.0e-3
-  weight_decay: 1.0e-4
+  lr: 0.0004091821446093418
+  weight_decay: 0.0001
   batch_size: 256
   max_epochs: 200
-  patience: 15              # early stopping on validation ADE
+  patience: 15
   grad_clip: 1.0
   scheduler:
     warmup_epochs: 3
-    plateau_factor: 0.5     # ReduceLROnPlateau on validation ADE
+    plateau_factor: 0.5
     plateau_patience: 5

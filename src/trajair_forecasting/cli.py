@@ -8,6 +8,8 @@ Every subcommand of the project is declared here. Implemented so far:
   models (step 1.4); ``train`` for networks, with automatic resume (step 2.1);
 - ``train --dry-run``: prints, for each selected run, what the checkpointer would do
   (start, skip, resume or conflict) without training anything;
+- ``tune --dry-run``: prints the search that would run (grid size, or the Optuna study
+  and its existing trials) and the files it would write, without training anything;
 - the test lock of ``evaluate --split test`` (§4.6): refused unless the experiment has
   ``test_unlocked: true``.
 
@@ -18,10 +20,14 @@ Model-running subcommands share the common options ``--device``, ``--force`` and
 """
 
 import argparse
+import math
 import sys
 from collections.abc import Callable, Sequence
 
+import optuna
+
 from trajair_forecasting.config import (
+    DEFAULT_CONFIG_DIR,
     ConfigError,
     DataConfig,
     load_data_config,
@@ -32,7 +38,7 @@ from trajair_forecasting.data.cache import load_json, prepare_data
 from trajair_forecasting.data.download import DataIntegrityError, download_data
 from trajair_forecasting.evaluation.evaluate import evaluate_run
 from trajair_forecasting.models import MODEL_CLASSES
-from trajair_forecasting.registry.run import list_runs, load_run
+from trajair_forecasting.registry.run import DEFAULT_RUNS_ROOT, list_runs, load_run
 from trajair_forecasting.registry.state import plan_runs
 from trajair_forecasting.training.runner import train_fitted_model, train_network
 from trajair_forecasting.tuning.optuna_search import optuna_search
@@ -426,6 +432,48 @@ def _run_evaluate(args: argparse.Namespace) -> int:
     return 1 if failures else 0
 
 
+def _print_tune_plan(model: str) -> int:
+    """Print what ``tune`` would do for ``model``, without training or writing anything.
+
+    Args:
+        model: Model name given to ``tune --model``.
+
+    Returns:
+        0 when the model has a search space, 1 otherwise.
+    """
+    config_path = DEFAULT_CONFIG_DIR / "models" / f"{model}.yaml"
+    if model in GRIDS:
+        grid = GRIDS[model]
+        n_points = math.prod(len(values) for values in grid.values())
+        print(f"Dry run for 'tune --model {model}' (nothing is trained):")
+        print(f"  grid search on validation: {n_points} combinations of {sorted(grid)}")
+        print(f"  would write the best values to {config_path}")
+        return 0
+    if model in OPTUNA_SPACES:
+        storage_path = DEFAULT_RUNS_ROOT / f"optuna_{model}" / "study.db"
+        existing = 0
+        if storage_path.exists():
+            optuna.logging.set_verbosity(optuna.logging.WARNING)
+            study = optuna.load_study(
+                study_name=model, storage=f"sqlite:///{storage_path.as_posix()}"
+            )
+            existing = len(study.trials)
+        print(f"Dry run for 'tune --model {model}' (nothing is trained):")
+        print(f"  Optuna study {storage_path}: {existing} existing trials (continued, not reset)")
+        print("  each run of the command adds --trials new trials (default 20)")
+        print(
+            f"  would write the best values to {config_path} and the plots to "
+            f"report/figures/optuna_{model}_*.png"
+        )
+        return 0
+    print(
+        f"trajair tune: no search space for '{model}'; "
+        f"available: {sorted([*GRIDS, *OPTUNA_SPACES])}",
+        file=sys.stderr,
+    )
+    return 1
+
+
 def _run_tune(args: argparse.Namespace) -> int:
     """Run the ``tune`` subcommand (grid search or Optuna study on validation).
 
@@ -435,6 +483,8 @@ def _run_tune(args: argparse.Namespace) -> int:
     Returns:
         0 when the search completed, 1 otherwise.
     """
+    if args.dry_run:
+        return _print_tune_plan(args.model)
     try:
         if args.model in GRIDS:
             result = grid_search(args.model, experiment=args.experiment)
