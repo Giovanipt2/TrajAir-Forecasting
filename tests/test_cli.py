@@ -172,7 +172,9 @@ def test_dry_run_reports_skip_resume_and_conflict(
     last_checkpoint_path(interrupted.run_dir).write_bytes(b"")
     start_run("mlp", 1)
     mlp_file = workdir / "configs" / "models" / "mlp.yaml"
-    mlp_file.write_text(mlp_file.read_text().replace("hidden_size: 256", "hidden_size: 128"))
+    content = yaml.safe_load(mlp_file.read_text())
+    content["params"]["hidden_size"] += 1  # any change, whatever value tuning wrote
+    mlp_file.write_text(yaml.safe_dump(content, sort_keys=False))
 
     argv = ["train", "--experiment", "main", "--models", "ridge", "gru", "mlp", "--dry-run"]
     assert cli.main(argv) == 0
