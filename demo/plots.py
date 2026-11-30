@@ -18,6 +18,7 @@ from demo.core import (
     icao,
     model_info,
     model_order,
+    week_label,
     wind_summary,
 )
 from trajair_forecasting.data.windows import WindowSet
@@ -25,11 +26,14 @@ from trajair_forecasting.data.windows import WindowSet
 AIRSPACE_RADIUS_KM = 5.0
 """TrajAir recording cylinder radius around the airport (PROJECT_PLAN §2)."""
 
-_PAST_COLOR = "#34495e"
-_OBS_COLOR = "#111111"
-_TRUE_COLOR = "#008080"
-_OTHER_COLOR = "#7f8c8d"
+RUNWAY_LENGTH_KM = float(np.linalg.norm(RUNWAY[1] - RUNWAY[0]))
+"""Length of KBTP Runway 08/26 in km (1.46 km)."""
+
+_PAST_COLOR = "#334155"
+_TRUE_COLOR = "#0072b2"
+_OTHER_COLOR = "#94a3b8"
 _RUNWAY_COLOR = "#c0392b"
+_PLANE_COLOR = "#ff5722"
 
 
 def _break_gaps(frames: np.ndarray, xyz: np.ndarray) -> np.ndarray:
@@ -82,6 +86,42 @@ def _wind_at(scene: SceneData, aircraft_id: int, t: int) -> tuple[float, float]:
     return float(track.wind[idx, 0]), float(track.wind[idx, 1])
 
 
+def _heading_deg(track: Any, t: int) -> float:
+    """Compute clockwise heading angle in degrees from +y (0=North, 90=East)."""
+    idx = track.at(t)
+    if idx is None:
+        return 0.0
+    prev = track.at(t - 1)
+    if prev is not None:
+        dv = track.xyz[idx, :2] - track.xyz[prev, :2]
+    else:
+        nxt = track.at(t + 1)
+        if nxt is not None:
+            dv = track.xyz[nxt, :2] - track.xyz[idx, :2]
+        else:
+            return 0.0
+    if float(np.hypot(dv[0], dv[1])) < 1e-6:
+        return 0.0
+    return float(np.degrees(np.arctan2(dv[0], dv[1])))
+
+
+def _auto_bounds_2d(
+    points_xy: list[np.ndarray],
+    pad_km: float = 0.85,
+    min_span_km: float = 3.2,
+) -> tuple[list[float], list[float]]:
+    """Compute tight square-friendly [xmin, xmax], [ymin, ymax] bounds including the runway."""
+    valid = [pts for pts in points_xy if len(pts) > 0]
+    valid.append(RUNWAY)
+    stacked = np.vstack(valid)
+    xmin, ymin = np.nanmin(stacked, axis=0)
+    xmax, ymax = np.nanmax(stacked, axis=0)
+    cx, cy = 0.5 * (xmin + xmax), 0.5 * (ymin + ymax)
+    half_x = max(0.5 * (xmax - xmin) + pad_km, 0.5 * min_span_km)
+    half_y = max(0.5 * (ymax - ymin) + pad_km, 0.5 * min_span_km)
+    return [float(cx - half_x), float(cx + half_x)], [float(cy - half_y), float(cy + half_y)]
+
+
 def _layout_base(
     title: str,
     height: int = 480,
@@ -122,8 +162,8 @@ def _layout_base(
     return layout
 
 
-def _add_airport_2d(fig: go.Figure, wind_x: float, wind_y: float, show_ring: bool = True) -> None:
-    """Add KBTP Runway 08/26, 5 km boundary ring, and wind/pattern indicator in 2D."""
+def _add_airport_2d(fig: go.Figure, wind_x: float, wind_y: float, show_ring: bool = False) -> None:
+    """Add red KBTP Runway and a fixed top-left wind indicator in paper coordinates."""
     if show_ring:
         rx, ry = _circle_xy(AIRSPACE_RADIUS_KM)
         fig.add_trace(
@@ -131,7 +171,7 @@ def _add_airport_2d(fig: go.Figure, wind_x: float, wind_y: float, show_ring: boo
                 x=rx,
                 y=ry,
                 mode="lines",
-                line={"color": "rgba(120, 130, 140, 0.35)", "width": 1.2, "dash": "dot"},
+                line={"color": "rgba(120, 130, 140, 0.28)", "width": 1.0, "dash": "dot"},
                 name="5 km zone",
                 hoverinfo="skip",
             )
@@ -141,13 +181,13 @@ def _add_airport_2d(fig: go.Figure, wind_x: float, wind_y: float, show_ring: boo
         go.Scatter(
             x=RUNWAY[:, 0],
             y=RUNWAY[:, 1],
-            mode="lines+text",
-            line={"color": _RUNWAY_COLOR, "width": 7},
-            text=["RWY 08", "RWY 26"],
-            textposition=["middle left", "middle right"],
-            textfont={"size": 10, "color": _RUNWAY_COLOR},
-            name="Runway 08/26 (1.46 km)",
-            hovertemplate="KBTP Runway 08/26<br>x=%{x:.2f} km, y=%{y:.2f} km<extra></extra>",
+            mode="lines",
+            line={"color": _RUNWAY_COLOR, "width": 8},
+            name=f"Runway: {RUNWAY_LENGTH_KM:.2f} km",
+            hovertemplate=(
+                f"KBTP Runway ({RUNWAY_LENGTH_KM:.2f} km)<br>"
+                "x=%{x:.2f} km, y=%{y:.2f} km<extra></extra>"
+            ),
         )
     )
 
@@ -156,45 +196,56 @@ def _add_airport_2d(fig: go.Figure, wind_x: float, wind_y: float, show_ring: boo
     side = info["pattern_side"]
     landing = info["landing"]
     if speed > 0.2:
-        scale = min(0.9, max(0.35, speed / 5.0))
-        ux, uy = wind_x / speed * scale, wind_y / speed * scale
-        ax0, ay0 = -1.6, 3.6
+        ux, uy = wind_x / speed, wind_y / speed
+        px_len = 26.0
         fig.add_annotation(
-            x=ax0 + ux,
-            y=ay0 + uy,
-            ax=ax0,
-            ay=ay0,
-            xref="x",
-            yref="y",
-            axref="x",
-            ayref="y",
+            x=0.05 + 0.015 * ux,
+            y=0.87 + 0.015 * uy,
+            ax=-px_len * ux,
+            ay=px_len * uy,
+            xref="paper",
+            yref="paper",
+            axref="pixel",
+            ayref="pixel",
             showarrow=True,
             arrowhead=3,
             arrowsize=1.2,
             arrowwidth=2.5,
-            arrowcolor="#2980b9",
+            arrowcolor="#2563eb",
         )
         side_txt = (
-            f" | Land {landing}, left pattern {side}"
-            if landing is not None
-            else " | Calm along runway"
+            f" · Land {landing} · Pattern {side}" if landing is not None else " · Calm along rwy"
         )
         fig.add_annotation(
-            x=ax0,
-            y=ay0 + 0.55,
-            text=f"Wind {speed:.1f} m/s ({info['speed_kt']:.0f} kt){side_txt}",
+            x=0.015,
+            y=0.985,
+            xref="paper",
+            yref="paper",
+            xanchor="left",
+            yanchor="top",
+            text=f"<b>Wind:</b> {speed:.1f} m/s ({info['speed_kt']:.0f} kt){side_txt}",
             showarrow=False,
-            font={"size": 11, "color": "#2980b9"},
-            bgcolor="rgba(255,255,255,0.8)",
+            font={"size": 10.5, "color": "#1e40af"},
+            bgcolor="rgba(255,255,255,0.88)",
+            bordercolor="rgba(37,99,235,0.25)",
+            borderwidth=1,
+            borderpad=3,
         )
     else:
         fig.add_annotation(
-            x=-1.6,
-            y=3.8,
-            text="Wind: calm (0 m/s)",
+            x=0.015,
+            y=0.985,
+            xref="paper",
+            yref="paper",
+            xanchor="left",
+            yanchor="top",
+            text="<b>Wind:</b> calm (0 m/s)",
             showarrow=False,
-            font={"size": 11, "color": "#555"},
-            bgcolor="rgba(255,255,255,0.8)",
+            font={"size": 10.5, "color": "#475569"},
+            bgcolor="rgba(255,255,255,0.88)",
+            bordercolor="rgba(100,116,139,0.25)",
+            borderwidth=1,
+            borderpad=3,
         )
 
 
@@ -287,32 +338,19 @@ def scene_figure_2d(
             first_other = False
 
     track = scene.tracks[aircraft_id]
+    bounds_pts: list[np.ndarray] = []
     if show_past:
         pmask = (track.frames >= t - past_trail_s) & (track.frames <= t)
         past_xyz = _break_gaps(track.frames[pmask], track.xyz[pmask])
+        bounds_pts.append(track.xyz[pmask, :2])
         fig.add_trace(
             go.Scatter(
                 x=past_xyz[:, 0],
                 y=past_xyz[:, 1],
                 mode="lines",
-                line={"color": "rgba(52, 73, 94, 0.5)", "width": 2},
+                line={"color": _PAST_COLOR, "width": 2.6},
                 name="Past track",
                 hovertemplate="Past<br>x=%{x:.2f} km, y=%{y:.2f} km<extra></extra>",
-            )
-        )
-
-    omask = (track.frames >= t - obs_len + 1) & (track.frames <= t)
-    obs_xyz = track.xyz[omask]
-    if len(obs_xyz):
-        fig.add_trace(
-            go.Scatter(
-                x=obs_xyz[:, 0],
-                y=obs_xyz[:, 1],
-                mode="lines+markers",
-                line={"color": _OBS_COLOR, "width": 3},
-                marker={"size": 5, "color": _OBS_COLOR},
-                name=f"Observed ({obs_len} s input)",
-                hovertemplate="Observed input<br>x=%{x:.2f} km, y=%{y:.2f} km<extra></extra>",
             )
         )
 
@@ -325,6 +363,7 @@ def scene_figure_2d(
             tx = np.concatenate([[p_last[0]], p_true[:, 0]])
             ty = np.concatenate([[p_last[1]], p_true[:, 1]])
             tz = np.concatenate([[p_last[2]], p_true[:, 2]])
+            bounds_pts.append(np.column_stack([tx, ty]))
             fig.add_trace(
                 go.Scatter(
                     x=tx,
@@ -347,13 +386,14 @@ def scene_figure_2d(
             px = np.concatenate([[p_last[0]], pred[:, 0]])
             py = np.concatenate([[p_last[1]], pred[:, 1]])
             pz = np.concatenate([[p_last[2]], pred[:, 2]])
+            bounds_pts.append(np.column_stack([px, py]))
             err = np.concatenate([[0.0], np.linalg.norm(pred - p_true, axis=-1) * 1000.0])
             fig.add_trace(
                 go.Scatter(
                     x=px,
                     y=py,
                     mode="lines+markers",
-                    line={"color": info.color, "width": 2.6},
+                    line={"color": info.color, "width": 2.8},
                     marker={"size": 6, "color": info.color},
                     customdata=np.column_stack([["t=0s", *horizons], pz, err]),
                     name=info.label,
@@ -372,6 +412,7 @@ def scene_figure_2d(
                 px = np.concatenate([[p_last[0]], pred[:, 0]])
                 py = np.concatenate([[p_last[1]], pred[:, 1]])
                 pz = np.concatenate([[p_last[2]], pred[:, 2]])
+                bounds_pts.append(np.column_stack([px, py]))
                 fig.add_trace(
                     go.Scatter(
                         x=px,
@@ -380,9 +421,9 @@ def scene_figure_2d(
                         line={"color": info.color, "width": 2.5, "dash": "dot"},
                         marker={"size": 7, "color": info.color, "symbol": "star"},
                         customdata=np.column_stack([["t=0s", *horizons], pz]),
-                        name=f"{info.label} (what-if wind)",
+                        name=f"{info.label} (simulated wind)",
                         hovertemplate=(
-                            f"{info.label} (what-if) %{{customdata[0]}}<br>"
+                            f"{info.label} (sim wind) %{{customdata[0]}}<br>"
                             "x=%{x:.2f} km, y=%{y:.2f} km, z=%{customdata[1]:.2f} km<extra></extra>"
                         ),
                     )
@@ -391,35 +432,39 @@ def scene_figure_2d(
     idx = track.at(t)
     if idx is not None:
         cur = track.xyz[idx]
+        bounds_pts.append(cur[:2].reshape(1, 2))
+        heading = _heading_deg(track, t)
         fig.add_trace(
             go.Scatter(
                 x=[cur[0]],
                 y=[cur[1]],
                 mode="markers",
                 marker={
-                    "size": 13,
-                    "color": "#e74c3c",
-                    "symbol": "diamond",
-                    "line": {"color": "#ffffff", "width": 1.5},
+                    "size": 15,
+                    "color": _PLANE_COLOR,
+                    "symbol": "arrow-up",
+                    "angle": heading,
+                    "line": {"color": "#111111", "width": 1.2},
                 },
-                name=f"Focus {icao(aircraft_id)} (t={t}s)",
+                name=f"Our Plane: {icao(aircraft_id)}",
                 hovertemplate=(
-                    f"Aircraft {icao(aircraft_id)} at t={t}s<br>"
+                    f"Our Plane {icao(aircraft_id)} at t={t}s<br>"
                     f"x=%{{x:.2f}} km, y=%{{y:.2f}} km, z={cur[2]:.3f} km "
                     f"({cur[2] * 3280.84:.0f} ft)<extra></extra>"
                 ),
             )
         )
 
+    xr, yr = _auto_bounds_2d(bounds_pts)
     week, source, scene_num = scene.key
     fig_title = (
         title or f"KBTP Top View — {week} · scene {scene_num} · {icao(aircraft_id)} · t={t}s"
     )
     fig.update_layout(**_layout_base(fig_title, height=height, top_margin=76, bottom_margin=42))
-    fig.update_xaxes(title_text="x along runway (km)", range=[-5.2, 5.8], zeroline=True)
+    fig.update_xaxes(title_text="x along runway (km)", range=xr, zeroline=True)
     fig.update_yaxes(
         title_text="y across runway (km)",
-        range=[-5.2, 5.2],
+        range=yr,
         scaleanchor="x",
         scaleratio=1,
         zeroline=True,
@@ -441,7 +486,7 @@ def scene_figure_3d(
     show_truth: bool = True,
     show_other: bool = True,
     show_stems: bool = True,
-    camera_preset: str = "isometric",
+    camera_preset: str = "side",
     whatif_predictions: dict[str, np.ndarray] | None = None,
     title: str | None = None,
     height: int = 560,
@@ -470,30 +515,18 @@ def scene_figure_3d(
         Configured 3D Plotly Figure.
     """
     fig = go.Figure()
-    rx, ry = _circle_xy(AIRSPACE_RADIUS_KM)
-    rz = np.full_like(rx, FIELD_ELEVATION_KM)
-    fig.add_trace(
-        go.Scatter3d(
-            x=rx,
-            y=ry,
-            z=rz,
-            mode="lines",
-            line={"color": "rgba(120, 130, 140, 0.35)", "width": 2},
-            name="5 km zone (ground)",
-            hoverinfo="skip",
-        )
-    )
     fig.add_trace(
         go.Scatter3d(
             x=RUNWAY[:, 0],
             y=RUNWAY[:, 1],
             z=[FIELD_ELEVATION_KM, FIELD_ELEVATION_KM],
-            mode="lines+text",
-            line={"color": _RUNWAY_COLOR, "width": 8},
-            text=["RWY 08", "RWY 26"],
-            textfont={"size": 10, "color": _RUNWAY_COLOR},
-            name="Runway 08/26 (380 m)",
-            hovertemplate="KBTP Runway<br>x=%{x:.2f} km, y=%{y:.2f} km, z=0.38 km<extra></extra>",
+            mode="lines",
+            line={"color": _RUNWAY_COLOR, "width": 9},
+            name=f"Runway: {RUNWAY_LENGTH_KM:.2f} km",
+            hovertemplate=(
+                f"KBTP Runway ({RUNWAY_LENGTH_KM:.2f} km)<br>"
+                "x=%{x:.2f} km, y=%{y:.2f} km, z=0.38 km<extra></extra>"
+            ),
         )
     )
 
@@ -540,32 +573,19 @@ def scene_figure_3d(
             first_other = False
 
     track = scene.tracks[aircraft_id]
+    bounds_pts: list[np.ndarray] = []
     if show_past:
         pmask = (track.frames >= t - past_trail_s) & (track.frames <= t)
         past_xyz = _break_gaps(track.frames[pmask], track.xyz[pmask])
+        bounds_pts.append(track.xyz[pmask, :2])
         fig.add_trace(
             go.Scatter3d(
                 x=past_xyz[:, 0],
                 y=past_xyz[:, 1],
                 z=past_xyz[:, 2],
                 mode="lines",
-                line={"color": "rgba(52, 73, 94, 0.55)", "width": 3},
+                line={"color": _PAST_COLOR, "width": 4},
                 name="Past track",
-            )
-        )
-
-    omask = (track.frames >= t - obs_len + 1) & (track.frames <= t)
-    obs_xyz = track.xyz[omask]
-    if len(obs_xyz):
-        fig.add_trace(
-            go.Scatter3d(
-                x=obs_xyz[:, 0],
-                y=obs_xyz[:, 1],
-                z=obs_xyz[:, 2],
-                mode="lines+markers",
-                line={"color": _OBS_COLOR, "width": 5},
-                marker={"size": 3, "color": _OBS_COLOR},
-                name=f"Observed ({obs_len} s)",
             )
         )
 
@@ -576,6 +596,7 @@ def scene_figure_3d(
         horizons = [f"+{j * pred_step}s" for j in range(1, len(p_true) + 1)]
         if show_truth:
             t_pts = np.vstack([p_last, p_true])
+            bounds_pts.append(t_pts[:, :2])
             fig.add_trace(
                 go.Scatter3d(
                     x=t_pts[:, 0],
@@ -609,6 +630,7 @@ def scene_figure_3d(
             pred = predictions[model_name][row]
             info = model_info(model_name)
             pts = np.vstack([p_last, pred])
+            bounds_pts.append(pts[:, :2])
             err = np.concatenate([[0.0], np.linalg.norm(pred - p_true, axis=-1) * 1000.0])
             fig.add_trace(
                 go.Scatter3d(
@@ -646,6 +668,7 @@ def scene_figure_3d(
                 pred = whatif_predictions[model_name]
                 info = model_info(model_name)
                 pts = np.vstack([p_last, pred])
+                bounds_pts.append(pts[:, :2])
                 fig.add_trace(
                     go.Scatter3d(
                         x=pts[:, 0],
@@ -655,21 +678,22 @@ def scene_figure_3d(
                         line={"color": info.color, "width": 4, "dash": "dot"},
                         marker={"size": 4, "color": info.color, "symbol": "diamond"},
                         customdata=["t=0s", *horizons],
-                        name=f"{info.label} (what-if)",
+                        name=f"{info.label} (simulated wind)",
                     )
                 )
 
     idx = track.at(t)
     if idx is not None:
         cur = track.xyz[idx]
+        bounds_pts.append(cur[:2].reshape(1, 2))
         fig.add_trace(
             go.Scatter3d(
                 x=[cur[0]],
                 y=[cur[1]],
                 z=[cur[2]],
                 mode="markers",
-                marker={"size": 7, "color": "#e74c3c", "symbol": "diamond"},
-                name=f"Focus {icao(aircraft_id)}",
+                marker={"size": 7, "color": _PLANE_COLOR, "symbol": "diamond"},
+                name=f"Our Plane: {icao(aircraft_id)}",
             )
         )
         if show_stems:
@@ -688,10 +712,11 @@ def scene_figure_3d(
     cameras = {
         "isometric": {"eye": {"x": 1.45, "y": -1.45, "z": 1.05}},
         "approach": {"eye": {"x": 2.1, "y": -0.25, "z": 0.65}},
-        "side": {"eye": {"x": 0.0, "y": -2.2, "z": 0.55}},
+        "side": {"eye": {"x": 0.0, "y": -2.15, "z": 0.55}},
         "top": {"eye": {"x": 0.0, "y": -0.01, "z": 2.4}},
     }
-    cam = cameras.get(camera_preset, cameras["isometric"])
+    cam = cameras.get(camera_preset, cameras["side"])
+    xr, yr = _auto_bounds_2d(bounds_pts)
 
     week, source, scene_num = scene.key
     fig_title = (
@@ -700,11 +725,11 @@ def scene_figure_3d(
     fig.update_layout(
         **_layout_base(fig_title, height=height, top_margin=76, bottom_margin=20),
         scene={
-            "xaxis": {"title": "x along runway (km)", "range": [-5.2, 5.8]},
-            "yaxis": {"title": "y across runway (km)", "range": [-5.2, 5.2]},
+            "xaxis": {"title": "x along runway (km)", "range": xr},
+            "yaxis": {"title": "y across runway (km)", "range": yr},
             "zaxis": {"title": "z altitude (km)", "range": [0.0, 1.8]},
             "aspectmode": "manual",
-            "aspectratio": {"x": 1.1, "y": 1.05, "z": 0.45},
+            "aspectratio": {"x": 1.1, "y": 1.05, "z": 0.48},
             "camera": cam,
         },
     )
@@ -739,8 +764,11 @@ def scene_animation_2d(
         Animated Plotly Figure with Play/Pause buttons and time slider.
     """
     track = scene.tracks[aircraft_id]
-    t_start = int(track.frames[0])
-    t_end = int(track.frames[-1])
+    valid_times = scene.window_times(aircraft_id)
+    if len(valid_times):
+        t_start, t_end = int(valid_times[0]), int(valid_times[-1])
+    else:
+        t_start, t_end = int(track.frames[0]), int(track.frames[-1])
     times = list(range(t_start, t_end + 1, max(1, step_s)))
     if not times or times[-1] != t_end:
         times.append(t_end)
@@ -781,26 +809,12 @@ def scene_animation_2d(
                 x=past_xyz[:, 0].tolist(),
                 y=past_xyz[:, 1].tolist(),
                 mode="lines",
-                line={"color": "rgba(52, 73, 94, 0.5)", "width": 2},
+                line={"color": _PAST_COLOR, "width": 2.6},
                 name="Past track",
             )
         )
 
-        # 3. Observed 11s window
-        omask = (track.frames >= t - obs_len + 1) & (track.frames <= t)
-        obs_xyz = track.xyz[omask]
-        traces.append(
-            go.Scatter(
-                x=obs_xyz[:, 0].tolist(),
-                y=obs_xyz[:, 1].tolist(),
-                mode="lines+markers",
-                line={"color": _OBS_COLOR, "width": 3},
-                marker={"size": 5, "color": _OBS_COLOR},
-                name=f"Observed ({obs_len} s)",
-            )
-        )
-
-        # 4. True future (120 s)
+        # 3. True future (120 s)
         row = scene.lookup.get((aircraft_id, t))
         if row is not None:
             p_last = windows.p_last[row]
@@ -820,7 +834,7 @@ def scene_animation_2d(
             )
         )
 
-        # 5..K. Model predictions
+        # 4..K. Model predictions
         for mname in model_names:
             info = model_info(mname)
             if row is not None:
@@ -835,7 +849,7 @@ def scene_animation_2d(
                     x=px,
                     y=py,
                     mode="lines+markers",
-                    line={"color": info.color, "width": 2.6},
+                    line={"color": info.color, "width": 2.8},
                     marker={"size": 6, "color": info.color},
                     name=info.label,
                 )
@@ -845,23 +859,25 @@ def scene_animation_2d(
         idx = track.at(t)
         cx = [float(track.xyz[idx, 0])] if idx is not None else []
         cy = [float(track.xyz[idx, 1])] if idx is not None else []
+        heading = _heading_deg(track, t)
         traces.append(
             go.Scatter(
                 x=cx,
                 y=cy,
                 mode="markers",
                 marker={
-                    "size": 13,
-                    "color": "#e74c3c",
-                    "symbol": "diamond",
-                    "line": {"color": "#ffffff", "width": 1.5},
+                    "size": 15,
+                    "color": _PLANE_COLOR,
+                    "symbol": "arrow-up",
+                    "angle": heading,
+                    "line": {"color": "#111111", "width": 1.2},
                 },
-                name=f"Focus {icao(aircraft_id)}",
+                name=f"Our Plane: {icao(aircraft_id)}",
             )
         )
         return traces
 
-    # Base static traces (0: ring, 1: runway) then initial dynamic traces
+    # Base static trace (0: runway) then initial dynamic traces
     fig = go.Figure()
     wx, wy = _wind_at(scene, aircraft_id, times[0])
     _add_airport_2d(fig, wx, wy)
@@ -872,6 +888,14 @@ def scene_animation_2d(
     dynamic_indices = list(range(n_static, len(fig.data)))
     frames = [go.Frame(data=frame_traces(t), name=str(t), traces=dynamic_indices) for t in times]
     fig.frames = frames
+
+    bounds_pts = [track.xyz[:, :2]]
+    if len(valid_times):
+        win_rows = [scene.lookup[(aircraft_id, int(wt))] for wt in valid_times]
+        bounds_pts.append(windows.P_true[win_rows, :, :2].reshape(-1, 2))
+        for mname in model_names:
+            bounds_pts.append(predictions[mname][win_rows, :, :2].reshape(-1, 2))
+    xr, yr = _auto_bounds_2d(bounds_pts, pad_km=0.75)
 
     week, source, scene_num = scene.key
     fig.update_layout(
@@ -944,10 +968,10 @@ def scene_animation_2d(
             }
         ],
     )
-    fig.update_xaxes(title_text="x along runway (km)", range=[-5.2, 5.8], zeroline=True)
+    fig.update_xaxes(title_text="x along runway (km)", range=xr, zeroline=True)
     fig.update_yaxes(
         title_text="y across runway (km)",
-        range=[-5.2, 5.2],
+        range=yr,
         scaleanchor="x",
         scaleratio=1,
         zeroline=True,
@@ -999,26 +1023,9 @@ def altitude_profile_figure(
                 x=pframes,
                 y=pz,
                 mode="lines",
-                line={"color": "rgba(52, 73, 94, 0.55)", "width": 2},
-                name="Past altitude",
+                line={"color": _PAST_COLOR, "width": 2.4},
+                name="Past track",
                 customdata=pz * 3280.84,
-                hovertemplate="t%{x:+d}s<br>z=%{y:.3f} km (%{customdata:.0f} ft)<extra></extra>",
-            )
-        )
-
-    omask = (track.frames >= t - obs_len + 1) & (track.frames <= t)
-    if omask.any():
-        oframes = track.frames[omask] - t
-        oz = track.xyz[omask, 2]
-        fig.add_trace(
-            go.Scatter(
-                x=oframes,
-                y=oz,
-                mode="lines+markers",
-                line={"color": _OBS_COLOR, "width": 3},
-                marker={"size": 4, "color": _OBS_COLOR},
-                name=f"Observed ({obs_len} s)",
-                customdata=oz * 3280.84,
                 hovertemplate="t%{x:+d}s<br>z=%{y:.3f} km (%{customdata:.0f} ft)<extra></extra>",
             )
         )
@@ -1304,6 +1311,7 @@ def grouped_breakdown_figure(
     agg = grouped_df.groupby(["model", "group"])[metric].agg(["mean", "std"]).reset_index()
     agg["std"] = agg["std"].fillna(0.0)
     groups = sorted(agg["group"].unique())
+    display_groups = [week_label(str(g)) for g in groups]
 
     for mname in sorted(agg["model"].unique(), key=model_order):
         sub = agg[agg["model"] == mname].set_index("group").reindex(groups)
@@ -1311,7 +1319,7 @@ def grouped_breakdown_figure(
         errs = sub["std"].to_numpy()
         fig.add_trace(
             go.Bar(
-                x=groups,
+                x=display_groups,
                 y=sub["mean"].to_numpy(),
                 error_y={"type": "data", "array": errs, "visible": bool(np.any(errs > 0))},
                 marker_color=info.color,
@@ -1472,7 +1480,7 @@ def eda_traffic_map_figure(
                 z=[FIELD_ELEVATION_KM, FIELD_ELEVATION_KM],
                 mode="lines",
                 line={"color": _RUNWAY_COLOR, "width": 8},
-                name="Runway 08/26",
+                name=f"Runway: {RUNWAY_LENGTH_KM:.2f} km",
             )
         )
         fig.update_layout(
@@ -1513,7 +1521,7 @@ def eda_traffic_map_figure(
             y=RUNWAY[:, 1],
             mode="lines",
             line={"color": _RUNWAY_COLOR, "width": 6},
-            name="Runway 08/26",
+            name=f"Runway: {RUNWAY_LENGTH_KM:.2f} km",
         )
     )
     fig.update_layout(

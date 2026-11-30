@@ -84,8 +84,8 @@ class ModelInfo:
 MODELS: dict[str, ModelInfo] = {
     info.name: info
     for info in (
-        ModelInfo("constant_velocity", "Constant velocity", "physics", "#8c564b"),
-        ModelInfo("ridge", "Ridge", "classical", "#1f77b4"),
+        ModelInfo("constant_velocity", "Constant velocity", "physics", "#e6550d"),
+        ModelInfo("ridge", "Ridge", "classical", "#7570b3"),
         ModelInfo("knn", "k-NN", "classical", "#17becf"),
         ModelInfo("lightgbm", "LightGBM", "classical", "#2ca02c"),
         ModelInfo("mlp", "MLP", "deep", "#ff7f0e"),
@@ -94,6 +94,27 @@ MODELS: dict[str, ModelInfo] = {
     )
 }
 """The seven models of the ladder, in ladder order (PROJECT_PLAN §3.3)."""
+
+WEEK_LABELS: dict[str, str] = {
+    "7days1": "Week 1 (Sep-Oct)",
+    "7days2": "Week 2 (Oct-Nov)",
+    "7days3": "Week 3 (Jan-Feb)",
+    "7days4": "Week 4 (Mar-Apr)",
+}
+"""Human-readable labels for the four recorded TrajAir weeks."""
+
+
+def week_label(week: str) -> str:
+    """Return a clean display label for a TrajAir week folder name.
+
+    Args:
+        week: Folder name such as ``7days1``.
+
+    Returns:
+        Human-friendly week name.
+    """
+    return WEEK_LABELS.get(week, week)
+
 
 _EXTRA_COLORS = ("#e377c2", "#bcbd22", "#7f7f7f", "#aec7e8", "#ffbb78")
 

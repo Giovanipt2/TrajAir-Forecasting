@@ -202,9 +202,17 @@ def test_plots_and_plan_b_export(demo_workdir: Path, monkeypatch: pytest.MonkeyP
     for fig in (fig2d, fig3d, anim, alt, wh):
         assert isinstance(fig, go.Figure) and len(fig.data) > 0
 
+    names_2d = {tr.name for tr in fig2d.data}
+    assert "Runway: 1.46 km" in names_2d
+    assert f"Our Plane: {icao(aid)}" in names_2d
+    assert not any("Observed" in str(n) for n in names_2d)
+
     assert len(anim.frames) >= 2
     expected_dyn_len = len(anim.frames[0].data)
     assert all(len(fr.data) == expected_dyn_len for fr in anim.frames)
+    # Frame 0 always includes non-empty True future (120 s) so its legend shows immediately
+    true_f0 = next(tr for tr in anim.frames[0].data if tr.name == "True future (120 s)")
+    assert len(true_f0.x) > 0
 
     summary = summary_table(runs_table(runs, "val"))
     hdf = horizon_table(runs, "val")

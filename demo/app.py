@@ -5,6 +5,7 @@ Launch offline from the repository root::
     uv run streamlit run demo/app.py
 """
 
+import html
 import sys
 from pathlib import Path
 
@@ -52,6 +53,7 @@ from demo.core import (  # noqa: E402
     scene_key_of,
     summary_table,
     test_unlocked,
+    week_label,
     wind_summary,
     window_errors,
     with_wind,
@@ -88,26 +90,68 @@ _HIGHLIGHT_LABELS: dict[str, str] = {
     "physics_fails": "Physics Fails",
 }
 
-_COMPACT_CSS = """
+_COST_LABELS: dict[str, str] = {
+    "n_params_mean": "Model parameters",
+    "flops_per_sample_mean": "Compute cost (FLOPs / sample)",
+    "train_time_s_mean": "Training time (s)",
+    "checkpoint_bytes_mean": "Checkpoint size (bytes)",
+    "epochs_run_mean": "Epochs trained",
+}
+
+_BASE_CSS = """
 <style>
     [data-testid="stSidebar"], [data-testid="collapsedControl"] {display: none;}
+    header[data-testid="stHeader"] {
+        background: #ffffff;
+        border-bottom: 1px solid #e6e9ef;
+        height: 3.0rem;
+    }
+    .trajair-topbar {
+        position: fixed;
+        top: 0.42rem;
+        left: 1.4rem;
+        z-index: 999995;
+        display: flex;
+        align-items: center;
+        gap: 0.45rem;
+        max-width: calc(100vw - 240px);
+        overflow: hidden;
+        white-space: nowrap;
+        pointer-events: none;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    .trajair-topbar .tb-title {
+        font-size: 1.02rem;
+        font-weight: 700;
+        color: #111827;
+        margin-right: 0.25rem;
+    }
+    .trajair-topbar .tb-pill {
+        font-size: 0.76rem;
+        font-weight: 600;
+        color: #334155;
+        background: #f1f5f9;
+        border: 1px solid #e2e8f0;
+        border-radius: 999px;
+        padding: 0.12rem 0.55rem;
+    }
     .block-container {
-        padding-top: 1.0rem !important;
-        padding-bottom: 0.5rem !important;
-        padding-left: 1.5rem !important;
-        padding-right: 1.5rem !important;
+        padding-top: 3.1rem !important;
+        padding-bottom: 0.4rem !important;
+        padding-left: 1.4rem !important;
+        padding-right: 1.4rem !important;
         max-width: 100% !important;
     }
-    div[data-testid="stVerticalBlock"] > div {gap: 0.4rem;}
+    div[data-testid="stVerticalBlock"] > div {gap: 0.35rem;}
     div[data-testid="stMetric"] {
         background: #f8f9fb;
         border: 1px solid #e6e9ef;
         border-radius: 6px;
-        padding: 0.35rem 0.55rem;
+        padding: 0.30rem 0.50rem;
     }
-    div[data-testid="stMetricLabel"] p {font-size: 0.72rem !important;}
-    div[data-testid="stMetricValue"] {font-size: 1.05rem !important;}
-    div[data-testid="stMetricDelta"] {font-size: 0.70rem !important;}
+    div[data-testid="stMetricLabel"] p {font-size: 0.70rem !important;}
+    div[data-testid="stMetricValue"] {font-size: 1.02rem !important;}
+    div[data-testid="stMetricDelta"] {font-size: 0.68rem !important;}
 </style>
 """
 
@@ -221,15 +265,37 @@ def _fmt_mean_std(row: pd.Series, col: str, seeds: int) -> str:
     return f"{mean_val:.3f} ± {std_val:.3f}"
 
 
+def _render_topbar(
+    experiment: str,
+    split: str,
+    unlocked: bool,
+    selected_models: list[str],
+) -> None:
+    """Inject the compact project title & status badges into Streamlit's top white Deploy bar."""
+    split_txt = f"{split.upper()}" + (" (test unlocked)" if unlocked else " (test locked)")
+    models_txt = ", ".join(model_info(m).label for m in selected_models) or "No model"
+    pills = [experiment, split_txt, models_txt]
+    pills_html = "".join(f'<span class="tb-pill">{html.escape(p)}</span>' for p in pills)
+    st.markdown(
+        _BASE_CSS + f'<div class="trajair-topbar">'
+        f'<span class="tb-title">✈️ TrajAir — 2D/3D Trajectory Forecasting</span>'
+        f"{pills_html}</div>",
+        unsafe_allow_html=True,
+    )
+
+
 # --------------------------------------------------------------------------- Tab 1: Simulation
 
 
 def _render_simulation_tab(
+    experiment: str,
+    experiments: list[str],
     split: str,
     cache_dir: Path,
     windows: WindowSet,
     points: pd.DataFrame,
     chosen_runs: dict[str, object],
+    available_models: list[str],
     selected_models: list[str],
     data_cfg,
 ) -> None:
@@ -250,37 +316,21 @@ def _render_simulation_tab(
     fixed = figure_windows(cache_dir) if split == "val" else {}
     hi = highlights(windows.meta, per_window_ade, fixed=fixed)
 
-    left_col, center_col, right_col = st.columns([1.15, 2.35, 1.45], gap="medium")
+    left_col, center_col, right_col = st.columns([1.10, 2.40, 1.45], gap="medium")
 
-    # ---------------------------------------- LEFT: Controls & Wind & Highlights
+    # ---------------------------------------- LEFT: Simple Controls & Moments
     with left_col:
-        sort_mode = st.selectbox(
-            "Sort scenes",
-            ["rich", "traffic", "chronological"],
-            format_func=lambda x: {
-                "rich": "Richest traffic first",
-                "traffic": "Traffic share (< 2 km)",
-                "chronological": "Week & scene number",
-            }[x],
+        ordered_cat = catalog.sort_values(
+            ["max_simultaneous", "n_predicted", "n_windows"], ascending=False
         )
-        ordered_cat = catalog.copy()
-        if sort_mode == "rich":
-            ordered_cat = ordered_cat.sort_values(
-                ["max_simultaneous", "n_predicted", "n_windows"], ascending=False
-            )
-        elif sort_mode == "traffic":
-            ordered_cat = ordered_cat.sort_values(["traffic_share", "n_windows"], ascending=False)
-        else:
-            ordered_cat = ordered_cat.sort_values(["week", "scene"])
-
         scene_keys = [
             (str(r["week"]), str(r["source_split"]), int(r["scene"]))
             for _, r in ordered_cat.iterrows()
         ]
         scene_labels = {
             (str(r["week"]), str(r["source_split"]), int(r["scene"])): (
-                f"{r['week']} · sc {int(r['scene'])} "
-                f"({int(r['n_aircraft'])} ac, {int(r['duration_s'])}s)"
+                f"{' '.join(week_label(str(r['week'])).split(' ')[:2])} "
+                f"· sc {int(r['scene'])} ({int(r['n_aircraft'])} ac, {int(r['duration_s'])}s)"
             )
             for _, r in ordered_cat.iterrows()
         }
@@ -306,7 +356,7 @@ def _render_simulation_tab(
         if st.session_state.get(aid_state) not in pred_aircraft:
             st.session_state[aid_state] = pred_aircraft[0]
         chosen_aircraft = st.selectbox(
-            "Focus aircraft (ICAO)",
+            "Our Plane (ICAO)",
             pred_aircraft,
             index=pred_aircraft.index(st.session_state[aid_state]),
             format_func=lambda a: f"{icao(a)} ({len(sdata.window_times(a))} win)",
@@ -320,22 +370,6 @@ def _render_simulation_tab(
             format_func=lambda m: {"2D": "2D Map", "3D": "3D Airspace", "Anim2D": "Anim 2D"}[m],
         )
 
-        ly1, ly2, ly3 = st.columns(3)
-        show_past = ly1.checkbox("Past", value=True)
-        show_truth = ly2.checkbox("Truth", value=True)
-        show_other = ly3.checkbox("Traffic", value=True)
-
-        if view_mode == "3D":
-            cam = st.selectbox(
-                "3D Camera",
-                ["isometric", "approach", "side", "top"],
-                format_func=lambda c: c.capitalize(),
-            )
-            show_stems = True
-        else:
-            cam = "isometric"
-            show_stems = False
-
         if hi:
             st.caption("Key moments")
             hi_items = list(hi.items())[:8]
@@ -347,7 +381,7 @@ def _render_simulation_tab(
                         _jump_to_window(wid, catalog, split)
                         st.rerun()
 
-    # Determine valid time bounds before rendering Center scrubber & Right panels
+    # Valid frame bounds
     valid_times = sdata.window_times(chosen_aircraft)
     track = sdata.tracks[chosen_aircraft]
     all_times = valid_times if len(valid_times) else track.frames
@@ -392,89 +426,115 @@ def _render_simulation_tab(
             st.session_state[f_state] = int(t_cur)
         else:
             t_cur = int(st.session_state[f_state])
-            anim_step = st.slider("Animation step (s)", min_value=1, max_value=10, value=3)
 
         telem = aircraft_telemetry(sdata, windows, chosen_aircraft, t_cur)
         whatif_preds: dict[str, np.ndarray] | None = None
         whatif_wind: tuple[float, float] | None = None
 
-        # Finish Left column with What-If Wind & Plan B popovers (needs telem)
         with left_col:
-            with st.popover("What-If Wind & Plan B", width="stretch"):
-                if telem.get("present") and telem.get("window_row") is not None:
-                    orig_wx, orig_wy = telem["wind_x"], telem["wind_y"]
-                    use_whatif = st.checkbox("Enable live wind what-if", value=False)
-                    new_wx = st.slider(
-                        "Along-runway wind_x (m/s)",
-                        min_value=-8.0,
-                        max_value=8.0,
-                        value=float(round(orig_wx, 1)),
-                        step=0.5,
-                    )
-                    new_wy = st.slider(
-                        "Crosswind wind_y (m/s)",
-                        min_value=-8.0,
-                        max_value=8.0,
-                        value=float(round(orig_wy, 1)),
-                        step=0.5,
-                    )
-                    ws = wind_summary(new_wx, new_wy)
-                    landing_txt = ws["landing"] or "calm"
-                    side_txt = ws["pattern_side"] or "either"
-                    st.caption(
-                        f"{ws['speed_mps']:.1f} m/s ({ws['speed_kt']:.0f} kt) · "
-                        f"Land `{landing_txt}` · Pattern `{side_txt}`"
-                    )
-                    wind_runs = [
-                        chosen_runs[m]
-                        for m in selected_models
-                        if m in chosen_runs and model_uses_wind(chosen_runs[m])
-                    ]
-                    if not wind_runs:
-                        st.info(
-                            "No wind-aware model trained yet (physics ignores wind). "
-                            "Ridge/MLP/GRU/Transformer will respond live once trained."
+            c_cfg1, c_cfg2 = st.columns(2)
+            with c_cfg1:
+                with st.popover("Wind & Plan B", width="stretch"):
+                    if telem.get("present") and telem.get("window_row") is not None:
+                        orig_wx, orig_wy = telem["wind_x"], telem["wind_y"]
+                        use_whatif = st.checkbox("Enable live wind what-if", value=False)
+                        new_wx = st.slider(
+                            "Along-runway wind_x (m/s)",
+                            min_value=-8.0,
+                            max_value=8.0,
+                            value=float(round(orig_wx, 1)),
+                            step=0.5,
                         )
-                    elif use_whatif:
-                        row_idx = int(telem["window_row"])
-                        x_win = windows.X[row_idx : row_idx + 1]
-                        whatif_preds = {}
-                        whatif_wind = (new_wx, new_wy)
-                        for run in wind_runs:
-                            try:
-                                mdl = _cached_model(str(run.run_dir), str(cache_dir))
-                                x_mod = with_wind(x_win, mdl.context.feature_names, new_wx, new_wy)
-                                off = mdl.predict(x_mod)[0]
-                                whatif_preds[run.model] = windows.p_last[row_idx] + off
-                            except Exception as exc:
-                                st.warning(f"{run.model}: {exc}")
-                else:
-                    st.info("Move to a frame with a prediction window to test live wind.")
+                        new_wy = st.slider(
+                            "Crosswind wind_y (m/s)",
+                            min_value=-8.0,
+                            max_value=8.0,
+                            value=float(round(orig_wy, 1)),
+                            step=0.5,
+                        )
+                        ws = wind_summary(new_wx, new_wy)
+                        landing_txt = ws["landing"] or "calm"
+                        side_txt = ws["pattern_side"] or "either"
+                        st.caption(
+                            f"{ws['speed_mps']:.1f} m/s ({ws['speed_kt']:.0f} kt) · "
+                            f"Land `{landing_txt}` · Pattern `{side_txt}`"
+                        )
+                        wind_runs = [
+                            chosen_runs[m]
+                            for m in selected_models
+                            if m in chosen_runs and model_uses_wind(chosen_runs[m])
+                        ]
+                        if not wind_runs:
+                            st.info(
+                                "No wind-aware model trained yet (physics ignores wind). "
+                                "Ridge/MLP/GRU/Transformer will respond live once trained."
+                            )
+                        elif use_whatif:
+                            row_idx = int(telem["window_row"])
+                            x_win = windows.X[row_idx : row_idx + 1]
+                            whatif_preds = {}
+                            whatif_wind = (new_wx, new_wy)
+                            for run in wind_runs:
+                                try:
+                                    mdl = _cached_model(str(run.run_dir), str(cache_dir))
+                                    x_mod = with_wind(
+                                        x_win, mdl.context.feature_names, new_wx, new_wy
+                                    )
+                                    off = mdl.predict(x_mod)[0]
+                                    whatif_preds[run.model] = windows.p_last[row_idx] + off
+                                except Exception as exc:
+                                    st.warning(f"{run.model}: {exc}")
+                    else:
+                        st.info("Move to a frame with a prediction window to test live wind.")
 
-                st.divider()
-                step_exp = st.slider("Plan B step (s)", 1, 10, 2, key="exp_step")
-                if st.button("Build Offline HTML", width="stretch"):
-                    anim_fig = scene_animation_2d(
-                        sdata,
-                        windows,
-                        chosen_aircraft,
-                        predictions,
-                        obs_len=data_cfg.obs_len,
-                        step_s=step_exp,
+                    st.divider()
+                    if st.button("Build Offline Plan B HTML", width="stretch"):
+                        anim_fig = scene_animation_2d(
+                            sdata,
+                            windows,
+                            chosen_aircraft,
+                            predictions,
+                            obs_len=data_cfg.obs_len,
+                            step_s=2,
+                        )
+                        html_bytes = anim_fig.to_html(
+                            include_plotlyjs=True,
+                            auto_play=False,
+                            config=PLOTLY_CONFIG,
+                        ).encode("utf-8")
+                        fname = f"trajair_plan_b_{chosen_scene[0]}_scene{chosen_scene[2]}.html"
+                        st.download_button(
+                            "Download HTML",
+                            data=html_bytes,
+                            file_name=fname,
+                            mime="text/html",
+                            width="stretch",
+                        )
+
+            with c_cfg2:
+                with st.popover("Models & Split", width="stretch"):
+                    new_exp = st.selectbox(
+                        "Experiment", experiments, index=experiments.index(experiment)
                     )
-                    html_bytes = anim_fig.to_html(
-                        include_plotlyjs=True,
-                        auto_play=False,
-                        config=PLOTLY_CONFIG,
-                    ).encode("utf-8")
-                    fname = f"trajair_plan_b_{chosen_scene[0]}_scene{chosen_scene[2]}.html"
-                    st.download_button(
-                        "Download HTML",
-                        data=html_bytes,
-                        file_name=fname,
-                        mime="text/html",
-                        width="stretch",
+                    exp_unlocked = test_unlocked(new_exp)
+                    split_opts = ["val", "test"] if exp_unlocked else ["val"]
+                    new_split = st.radio(
+                        "Split",
+                        split_opts,
+                        horizontal=True,
+                        index=split_opts.index(split) if split in split_opts else 0,
                     )
+                    new_models = st.multiselect(
+                        "Models",
+                        available_models,
+                        default=selected_models,
+                        format_func=lambda m: model_info(m).label,
+                    )
+                    if new_exp != experiment or new_split != split or new_models != selected_models:
+                        st.session_state["cfg_exp"] = new_exp
+                        st.session_state["cfg_split"] = new_split
+                        st.session_state["cfg_models"] = new_models or available_models
+                        st.rerun()
 
         if view_mode == "2D":
             fig = scene_figure_2d(
@@ -485,12 +545,9 @@ def _render_simulation_tab(
                 predictions,
                 obs_len=data_cfg.obs_len,
                 pred_step=data_cfg.pred_step,
-                show_past=show_past,
-                show_truth=show_truth,
-                show_other=show_other,
                 whatif_predictions=whatif_preds,
                 whatif_wind=whatif_wind,
-                height=540,
+                height=560,
             )
         elif view_mode == "3D":
             fig = scene_figure_3d(
@@ -501,13 +558,9 @@ def _render_simulation_tab(
                 predictions,
                 obs_len=data_cfg.obs_len,
                 pred_step=data_cfg.pred_step,
-                show_past=show_past,
-                show_truth=show_truth,
-                show_other=show_other,
-                show_stems=show_stems,
-                camera_preset=cam,
+                camera_preset="side",
                 whatif_predictions=whatif_preds,
-                height=540,
+                height=560,
             )
         else:
             fig = scene_animation_2d(
@@ -516,7 +569,7 @@ def _render_simulation_tab(
                 chosen_aircraft,
                 predictions,
                 obs_len=data_cfg.obs_len,
-                step_s=anim_step,
+                step_s=2,
             )
         st.plotly_chart(fig, width="stretch", config=PLOTLY_CONFIG)
 
@@ -567,7 +620,7 @@ def _render_simulation_tab(
             obs_len=data_cfg.obs_len,
             pred_step=data_cfg.pred_step,
             whatif_predictions=whatif_preds,
-            height=205,
+            height=210,
             show_legend=False,
         )
         st.plotly_chart(alt_fig, width="stretch", config=PLOTLY_CONFIG)
@@ -576,7 +629,7 @@ def _render_simulation_tab(
             truth = windows.P_true[int(row_idx)]
             win_preds = {m: arr[int(row_idx)] for m, arr in predictions.items()}
             wh_fig = window_horizon_figure(
-                truth, win_preds, pred_step=data_cfg.pred_step, height=195, show_legend=False
+                truth, win_preds, pred_step=data_cfg.pred_step, height=200, show_legend=False
             )
             st.plotly_chart(wh_fig, width="stretch", config=PLOTLY_CONFIG)
 
@@ -650,7 +703,11 @@ def _render_results_tab(experiment: str, split: str, runs: list, data_cfg) -> No
         hdf = horizon_table(runs, split, pred_step=data_cfg.pred_step)
         u1, u2 = st.columns(2)
         unit = u1.radio("Unit", ["km", "m"], horizontal=True)
-        rel = u2.checkbox("% vs Physics", value=False)
+        rel = u2.checkbox(
+            "Relative gain vs Physics (%)",
+            value=False,
+            help="Percentage error change relative to Constant Velocity at each horizon.",
+        )
         st.plotly_chart(
             horizon_comparison_figure(hdf, unit=unit, relative_to_physics=rel),
             width="stretch",
@@ -666,10 +723,14 @@ def _render_results_tab(experiment: str, split: str, runs: list, data_cfg) -> No
             and summary[col].notna().any()
         ]
         if cost_opts:
-            x_col = st.selectbox("Cost axis (X)", cost_opts, index=0)
-            log_x = st.checkbox("Log X-axis", value=True)
+            x_col = st.selectbox(
+                "Cost metric (X-axis)",
+                cost_opts,
+                index=0,
+                format_func=lambda c: _COST_LABELS.get(c, c),
+            )
             st.plotly_chart(
-                accuracy_vs_cost_figure(summary, x_col=x_col, y_col="ade_mean", log_x=log_x),
+                accuracy_vs_cost_figure(summary, x_col=x_col, y_col="ade_mean", log_x=True),
                 width="stretch",
                 config=PLOTLY_CONFIG,
             )
@@ -687,7 +748,7 @@ def _render_results_tab(experiment: str, split: str, runs: list, data_cfg) -> No
     with b2:
         wdf = grouped_table(runs, split, "by_week")
         st.plotly_chart(
-            grouped_breakdown_figure(wdf, metric="ade", title="ADE by Week"),
+            grouped_breakdown_figure(wdf, metric="ade", title="ADE across the 4 Recorded Weeks"),
             width="stretch",
             config=PLOTLY_CONFIG,
         )
@@ -781,8 +842,9 @@ def _render_eda_tab(cache_dir: Path, data_cfg) -> None:
         )
 
     with right:
-        st.markdown("**Window Cache Summary**")
-        st.dataframe(pd.DataFrame(summary["windows"]).T, width="stretch")
+        st.markdown("**Window Cache Summary** *(4 recorded weeks: Sep 2020 – Apr 2021)*")
+        win_df = pd.DataFrame(summary["windows"]).T.rename(columns=week_label)
+        st.dataframe(win_df, width="stretch")
         if EDA_FIGURES.is_dir():
             figs = sorted(EDA_FIGURES.glob("*.png"))
             if figs:
@@ -821,7 +883,6 @@ def main() -> None:
         layout="wide",
         initial_sidebar_state="collapsed",
     )
-    st.markdown(_COMPACT_CSS, unsafe_allow_html=True)
 
     experiments = list_experiments(RUNS_ROOT)
     if not experiments:
@@ -835,65 +896,39 @@ def main() -> None:
         st.error(str(exc))
         return
 
-    # Compact top bar (replaces the left sidebar)
-    h1, h2, h3, h4, h5 = st.columns([2.2, 1.0, 0.9, 0.7, 1.8])
-    with h1:
-        st.markdown("### ✈️ TrajAir — 2D/3D Trajectory Forecasting")
-    with h2:
-        experiment = st.selectbox("Experiment", experiments, index=0, label_visibility="collapsed")
+    experiment = st.session_state.get("cfg_exp", experiments[0])
+    if experiment not in experiments:
+        experiment = experiments[0]
     unlocked = test_unlocked(experiment)
-    with h3:
-        split_opts = ["val", "test"] if unlocked else ["val"]
-        split = st.radio(
-            "Split",
-            split_opts,
-            horizontal=True,
-            format_func=lambda s: f"{s.upper()}" + ("" if unlocked else " (test locked)"),
-            label_visibility="collapsed",
-        )
-    with h4:
-        seed = st.selectbox(
-            "Seed",
-            [1, 2, 3],
-            index=0,
-            format_func=lambda s: f"Seed {s}",
-            label_visibility="collapsed",
-        )
+    split = st.session_state.get("cfg_split", "val")
+    if not unlocked:
+        split = "val"
 
     all_runs = discover_runs(experiment, RUNS_ROOT)
     compat_runs, _ = compatible_runs(all_runs, cache_dir)
-    chosen_runs = one_run_per_model(compat_runs, seed=seed)
+    chosen_runs = one_run_per_model(compat_runs, seed=1)
     available_models = list(chosen_runs.keys())
-    with h5:
-        selected_models = st.multiselect(
-            "Models",
-            available_models,
-            default=available_models,
-            format_func=lambda m: model_info(m).label,
-            label_visibility="collapsed",
-            placeholder="Select models",
-        )
+    selected_models = st.session_state.get("cfg_models", available_models)
+    selected_models = [m for m in selected_models if m in available_models] or available_models
+
+    _render_topbar(experiment, split, unlocked, selected_models)
 
     windows = _cached_windows(str(cache_dir), split)
     points = _cached_points(tuple(data_cfg.weeks))
 
-    tab1, tab2, tab3, tab4, tab5 = st.tabs(
-        [
-            "2D / 3D Replay",
-            "Models & Results",
-            "Ablations",
-            "Data & EDA",
-            "Project & Progress",
-        ]
-    )
+    tab_labels = ["2D / 3D Replay", "Models & Results", "Ablations", "Data & EDA", "Project"]
+    tab1, tab2, tab3, tab4, tab5 = st.tabs(tab_labels)
 
     with tab1:
         _render_simulation_tab(
+            experiment,
+            experiments,
             split,
             cache_dir,
             windows,
             points,
             chosen_runs,
+            available_models,
             selected_models,
             data_cfg,
         )
