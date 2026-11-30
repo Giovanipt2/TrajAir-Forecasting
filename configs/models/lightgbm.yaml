@@ -1,9 +1,9 @@
-# LightGBM: one regressor per output (36) with hand-crafted features (step 1.5).
-# Initial values; `trajair tune` writes the best Optuna trial (Appendix A).
+# Tuned by `trajair tune --model lightgbm` on 2026-11-30: Optuna search on validation ADE
+# (search space: EXECUTION_PLAN Appendix A; study: runs/optuna_lightgbm/study.db).
 family: classical
 params:
-  num_leaves: 31
-  learning_rate: 0.05
-  min_child_samples: 20
-  feature_fraction: 0.9
-  lambda_l2: 1.0
+  num_leaves: 252
+  learning_rate: 0.021276745288437048
+  min_child_samples: 19
+  feature_fraction: 0.5793521748806388
+  lambda_l2: 0.042042676840790605
