@@ -533,7 +533,7 @@ All three take `X` (B, 11, F) and return (B, 36), reshaped to (B, 12, 3).
   - FLOPs measurable with `torch.utils.flop_counter.FlopCounterMode` (MLP, Transformer); for the GRU, an analytical count;
   - shuffling the order of the 11 input steps changes the Transformer's output, which proves the position embedding is used.
 
-### [ ] 2.3 Hyperparameter search (one Optuna study per network)
+### [~] 2.3 Hyperparameter search (one Optuna study per network)
 
 - **Goal:** a defensible configuration for each network, chosen on validation only.
 - **Do:** `trajair tune --model <mlp|gru|transformer> --trials 20`.
@@ -547,7 +547,7 @@ All three take `X` (B, 11, F) and return (B, 36), reshaped to (B, 12, 3).
 - **Parallelism:** each network's study runs on a different machine.
 - **Done when:** the three YAML files contain tuned values and the study files are committed.
 
-### [ ] 2.4 Final training: 3 seeds per network
+### [~] 2.4 Final training: 3 seeds per network
 
 - **Do:** `trajair train --experiment main --models <network> --seeds 1 2 3`, one network per machine.
 - **Done when:** 9 completed runs with validation metrics, and `best.pt` committed.
@@ -790,4 +790,5 @@ Append-only. Date · decision · why.
 - 2026-11-30 · First real-data timing on the M5 Pro (MPS, initial hyperparameters): MLP 0.25 s, GRU 2.0 s, Transformer 1.6 s per epoch; after at most 8 epochs, validation ADE 0.67 / 0.65 / 0.68 km (constant velocity 1.81 km) · tuning (20 trials ≤ 60 epochs, pruned) fits in under an hour per network on one machine.
 - 2026-11-30 · Classical baselines (1.5): Ridge and k-NN use the 68 standardised flattened features (11 steps × 6 motion/position features + wind at `t`, looked up via `context.feature_index`), tuned on validation grids (`alpha = 316.23`, validation ADE 0.949 km; `k = 20`, distance weights, validation ADE 0.694 km). LightGBM keeps raw values and appends 7 features at `t` (`hypot(dx, dy)`, `sin/cos(atan2(dy, dx))`, `dz`, wrapped turn rate, `hypot(x, y)`, `atan2(-y, -x)`), fitting 36 boosters with `num_boost_round = 1000` and `early_stopping(50)`. On macOS (`darwin`), LightGBM defaults to `n_jobs = 1` in both `fit` and `predict` to prevent a dual-`libomp.dylib` OpenMP segfault when PyTorch is loaded in the same process (`pytest`, CLI, profiling).
 - 2026-11-30 · LightGBM tuning & run (1.5): Optuna 20 trials (`runs/optuna_lightgbm/study.db`), best trial 12 (`num_leaves = 252`, `learning_rate = 0.02128`, `min_child_samples = 19`, `feature_fraction = 0.579`, `lambda_l2 = 0.0420`), completed `main/lightgbm/seed_1` in 296.6 s with validation ADE 0.640 km and FDE 1.298 km.
+- 2026-11-30 · Transformer tuning & runs (2.3 / 2.4) on the M5 Pro (MPS) instead of the CUDA container: the container's run stopped midway and left nothing committed, so the study restarted from scratch. Optuna 20 trials (9 complete, 11 pruned, 9 min), best trial 4 (`d_model = 128`, `num_heads = 4`, `num_layers = 1`, `ff_mult = 2`, `dropout = 0.0954`, `lr = 4.09e-4`, `batch_size = 256`; validation ADE 0.645 km); `main/transformer/seed_{1,2,3}`: validation ADE 0.645 ± 0.001 km, FDE 1.247 ± 0.002 km (156,708 parameters, about 1 min per seed) · the device does not change the protocol; it is recorded in each run's `meta.json`.
 - _(next: ablation model choice; test unlock dates)_

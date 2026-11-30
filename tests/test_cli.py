@@ -275,3 +275,18 @@ def test_prepare_data_prints_counts_per_week_and_split(
     output = capsys.readouterr().out
     assert calls == [(5, True)]
     assert "OK (cached)" in output and "train" in output and "1 of 21" in output
+
+
+def test_tune_dry_run_trains_nothing(workdir: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """``tune --dry-run`` describes the search without running it or writing files."""
+    configs_before = sorted(p.read_text() for p in (workdir / "configs").rglob("*.yaml"))
+
+    assert cli.main(["tune", "--model", "gru", "--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert "nothing is trained" in out and "0 existing trials" in out
+    assert cli.main(["tune", "--model", "knn", "--dry-run"]) == 0
+    assert "12 combinations" in capsys.readouterr().out
+    assert cli.main(["tune", "--model", "unknown", "--dry-run"]) == 1
+
+    assert not (workdir / "runs").exists()
+    assert sorted(p.read_text() for p in (workdir / "configs").rglob("*.yaml")) == configs_before
