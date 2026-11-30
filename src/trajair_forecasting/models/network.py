@@ -165,7 +165,9 @@ class NetworkForecaster(Forecaster):
         Returns:
             ``(flops, method)``: the module's ``analytical_flops()`` if it defines one
             (``"analytical"``), otherwise PyTorch's ``FlopCounterMode`` on one CPU forward
-            pass (``"flop_counter"``); ``(None, "unavailable")`` if counting fails.
+            pass in evaluation mode with gradients enabled (``"flop_counter"``; it counts
+            the matrix products of linear, recurrent and attention layers);
+            ``(None, "unavailable")`` if counting fails.
         """
         if hasattr(self.module, "analytical_flops"):
             return int(self.module.analytical_flops()), "analytical"
@@ -174,7 +176,9 @@ class NetworkForecaster(Forecaster):
         module.eval()
         sample = torch.zeros(1, self.context.obs_len, len(self.context.feature_names))
         try:
-            with torch.no_grad(), FlopCounterMode(display=False) as counter:
+            # Gradients stay enabled: under no_grad, nn.TransformerEncoder takes a fused
+            # "fast path" that FlopCounterMode does not see (it would count 0 FLOPs).
+            with torch.enable_grad(), FlopCounterMode(display=False) as counter:
                 module(sample)
             flops = int(counter.get_total_flops())
         except Exception:  # counting is best effort, never fatal

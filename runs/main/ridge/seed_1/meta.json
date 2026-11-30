@@ -1,0 +1,42 @@
+{
+  "experiment": "main",
+  "model": "ridge",
+  "family": "classical",
+  "seed": 1,
+  "config_hash": "b14bdf83fe21bc9bb6f8469074caeaf25d5f23c86d1dc03604a4adc98ea9a2ed",
+  "status": "completed",
+  "created_at": "2026-11-30T13:49:12+00:00",
+  "finished_at": "2026-11-30T13:49:13+00:00",
+  "command": "trajair train --experiment main --models ridge",
+  "git_commit": null,
+  "git_dirty": null,
+  "machine": "Apple M5 Pro (arm64, macOS-27.2.1)",
+  "device": "cpu",
+  "python": "3.12.14",
+  "torch": "2.15.0",
+  "numpy": "2.5.5",
+  "data_fingerprint": "004a082091d43b0a",
+  "n_train": 67634,
+  "n_val": 57006,
+  "features": [
+    "dpos",
+    "pos",
+    "wind"
+  ],
+  "ground_filter": {
+    "rule": "whole_window",
+    "max_speed_mps": 11.0
+  },
+  "n_params": 2484,
+  "checkpoint_bytes": null,
+  "flops_per_sample": null,
+  "flops_method": null,
+  "epochs_run": 1,
+  "best_epoch": 1,
+  "best_val_ade": 0.9490536759951331,
+  "stopped_by": "fit",
+  "train_time_s": 0.042,
+  "profile": null,
+  "test_evaluated_at": null,
+  "trial_number": null
+}

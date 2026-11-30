@@ -1,0 +1,42 @@
+{
+  "experiment": "main",
+  "model": "mlp",
+  "family": "deep",
+  "seed": 0,
+  "config_hash": "42aae6463025b36ba8dcb89e371ef6bc10e5f81b55bca8519347368edf9de032",
+  "status": "completed",
+  "created_at": "2026-11-30T15:12:41+00:00",
+  "finished_at": "2026-11-30T15:12:47+00:00",
+  "command": "trajair tune --model mlp --trials 20 --device auto",
+  "git_commit": "f93b697f3f8c094a0c55bc464997a0efc342d6de",
+  "git_dirty": false,
+  "machine": "Intel64 Family 6 Model 165 Stepping 2, GenuineIntel (AMD64, Windows-11)",
+  "device": "cpu",
+  "python": "3.12.3",
+  "torch": "2.15.0+cpu",
+  "numpy": "2.5.5",
+  "data_fingerprint": "004a082091d43b0a",
+  "n_train": 67634,
+  "n_val": 57006,
+  "features": [
+    "dpos",
+    "pos",
+    "wind"
+  ],
+  "ground_filter": {
+    "rule": "whole_window",
+    "max_speed_mps": 11.0
+  },
+  "n_params": 32036,
+  "checkpoint_bytes": null,
+  "flops_per_sample": null,
+  "flops_method": null,
+  "epochs_run": 5,
+  "best_epoch": 5,
+  "best_val_ade": 0.8369837259366524,
+  "stopped_by": "pruned",
+  "train_time_s": 5.79,
+  "profile": null,
+  "test_evaluated_at": null,
+  "trial_number": 14
+}
