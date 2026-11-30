@@ -82,23 +82,44 @@ def _wind_at(scene: SceneData, aircraft_id: int, t: int) -> tuple[float, float]:
     return float(track.wind[idx, 0]), float(track.wind[idx, 1])
 
 
-def _layout_base(title: str, height: int = 560) -> dict[str, Any]:
-    """Return common clean Plotly layout defaults."""
-    return {
-        "title": {"text": title, "font": {"size": 15}},
-        "height": height,
-        "margin": {"l": 48, "r": 24, "t": 54, "b": 48},
-        "template": "plotly_white",
-        "legend": {
-            "orientation": "h",
+def _layout_base(
+    title: str,
+    height: int = 480,
+    *,
+    show_legend: bool = True,
+    top_margin: int = 72,
+    bottom_margin: int = 42,
+) -> dict[str, Any]:
+    """Return common clean Plotly layout defaults without overlapping legends."""
+    layout: dict[str, Any] = {
+        "title": {
+            "text": title,
+            "font": {"size": 14},
+            "y": 0.97,
             "yanchor": "top",
-            "y": -0.14,
-            "xanchor": "center",
-            "x": 0.5,
-            "font": {"size": 11},
         },
+        "height": height,
+        "margin": {
+            "l": 46,
+            "r": 18,
+            "t": top_margin if show_legend else 38,
+            "b": bottom_margin,
+        },
+        "template": "plotly_white",
+        "showlegend": show_legend,
         "hovermode": "closest",
     }
+    if show_legend:
+        layout["legend"] = {
+            "orientation": "h",
+            "yanchor": "bottom",
+            "y": 1.01,
+            "xanchor": "center",
+            "x": 0.5,
+            "font": {"size": 10},
+            "itemsizing": "constant",
+        }
+    return layout
 
 
 def _add_airport_2d(fig: go.Figure, wind_x: float, wind_y: float, show_ring: bool = True) -> None:
@@ -193,6 +214,7 @@ def scene_figure_2d(
     whatif_predictions: dict[str, np.ndarray] | None = None,
     whatif_wind: tuple[float, float] | None = None,
     title: str | None = None,
+    height: int = 560,
 ) -> go.Figure:
     """Build an interactive 2D top-view figure of a scene at frame ``t``.
 
@@ -211,6 +233,7 @@ def scene_figure_2d(
         whatif_predictions: Optional ``{model: array(T, 3)}`` under modified wind.
         whatif_wind: Optional ``(wind_x, wind_y)`` to annotate on the map.
         title: Custom plot title.
+        height: Figure height in pixels.
 
     Returns:
         Configured Plotly Figure.
@@ -390,10 +413,9 @@ def scene_figure_2d(
 
     week, source, scene_num = scene.key
     fig_title = (
-        title
-        or f"KBTP Top View — {week} ({source}) scene {scene_num} · {icao(aircraft_id)} · t = {t} s"
+        title or f"KBTP Top View — {week} · scene {scene_num} · {icao(aircraft_id)} · t={t}s"
     )
-    fig.update_layout(**_layout_base(fig_title, height=580))
+    fig.update_layout(**_layout_base(fig_title, height=height, top_margin=76, bottom_margin=42))
     fig.update_xaxes(title_text="x along runway (km)", range=[-5.2, 5.8], zeroline=True)
     fig.update_yaxes(
         title_text="y across runway (km)",
@@ -422,6 +444,7 @@ def scene_figure_3d(
     camera_preset: str = "isometric",
     whatif_predictions: dict[str, np.ndarray] | None = None,
     title: str | None = None,
+    height: int = 560,
 ) -> go.Figure:
     """Build an interactive 3D airspace figure ``(x, y, z)`` of a scene at frame ``t``.
 
@@ -441,6 +464,7 @@ def scene_figure_3d(
         camera_preset: ``isometric``, ``approach``, ``side`` or ``top``.
         whatif_predictions: Optional ``{model: array(T, 3)}`` under modified wind.
         title: Custom plot title.
+        height: Figure height in pixels.
 
     Returns:
         Configured 3D Plotly Figure.
@@ -671,11 +695,10 @@ def scene_figure_3d(
 
     week, source, scene_num = scene.key
     fig_title = (
-        title
-        or f"KBTP 3D Airspace — {week} ({source}) scene {scene_num} · {icao(aircraft_id)} · t={t}s"
+        title or f"KBTP 3D Airspace — {week} · scene {scene_num} · {icao(aircraft_id)} · t={t}s"
     )
     fig.update_layout(
-        **_layout_base(fig_title, height=620),
+        **_layout_base(fig_title, height=height, top_margin=76, bottom_margin=20),
         scene={
             "xaxis": {"title": "x along runway (km)", "range": [-5.2, 5.8]},
             "yaxis": {"title": "y across runway (km)", "range": [-5.2, 5.2]},
@@ -853,15 +876,17 @@ def scene_animation_2d(
     week, source, scene_num = scene.key
     fig.update_layout(
         **_layout_base(
-            f"TrajAir Replay Animation — {week} ({source}) scene {scene_num} · {icao(aircraft_id)}",
-            height=640,
+            f"TrajAir Replay Animation — {week} · scene {scene_num} · {icao(aircraft_id)}",
+            height=540,
+            top_margin=76,
+            bottom_margin=95,
         ),
         updatemenus=[
             {
                 "type": "buttons",
                 "showactive": False,
                 "x": 0.0,
-                "y": -0.22,
+                "y": -0.20,
                 "xanchor": "left",
                 "yanchor": "top",
                 "direction": "left",
@@ -941,6 +966,8 @@ def altitude_profile_figure(
     pred_step: int = 10,
     past_trail_s: int = 120,
     whatif_predictions: dict[str, np.ndarray] | None = None,
+    height: int = 215,
+    show_legend: bool = False,
 ) -> go.Figure:
     """Plot altitude ``z(t)`` over past, observed window, true future and model predictions.
 
@@ -954,6 +981,8 @@ def altitude_profile_figure(
         pred_step: Seconds between predicted points.
         past_trail_s: Past seconds shown.
         whatif_predictions: Optional ``{model: array(T, 3)}`` under modified wind.
+        height: Figure height in pixels.
+        show_legend: Show legend above the chart.
 
     Returns:
         Plotly Figure of altitude vs relative time ``dt`` (seconds from ``t``).
@@ -1053,12 +1082,21 @@ def altitude_profile_figure(
         line_width=1.0,
         line_dash="dash",
         line_color=_RUNWAY_COLOR,
-        annotation_text="Field 380 m (1,248 ft)",
-        annotation_position="bottom left",
+        annotation_text="Field 380m",
+        annotation_position="top right",
+        annotation_font_size=9,
     )
-    fig.update_layout(**_layout_base("Altitude Profile (barometric z)", height=310))
-    fig.update_xaxes(title_text="Time relative to t (seconds)")
-    fig.update_yaxes(title_text="Altitude z (km)")
+    fig.update_layout(
+        **_layout_base(
+            "Altitude Profile (z)",
+            height=height,
+            show_legend=show_legend,
+            top_margin=62 if show_legend else 34,
+            bottom_margin=36,
+        )
+    )
+    fig.update_xaxes(title_text="dt from t (s)", title_font={"size": 11})
+    fig.update_yaxes(title_text="z (km)", title_font={"size": 11})
     return fig
 
 
@@ -1066,6 +1104,9 @@ def window_horizon_figure(
     truth: np.ndarray,
     window_preds: dict[str, np.ndarray],
     pred_step: int = 10,
+    *,
+    height: int = 205,
+    show_legend: bool = False,
 ) -> go.Figure:
     """Plot 3D error at each horizon ``+10s … +120s`` for one single window.
 
@@ -1073,6 +1114,8 @@ def window_horizon_figure(
         truth: True future positions ``(T, 3)`` in km.
         window_preds: ``{model: array(T, 3)}`` in km.
         pred_step: Seconds between predicted points.
+        height: Figure height in pixels.
+        show_legend: Show legend above the chart.
 
     Returns:
         Plotly Figure of per-horizon error (m) for this frame.
@@ -1093,9 +1136,17 @@ def window_horizon_figure(
                 hovertemplate=f"{info.label} @ +%{{x}}s: %{{y:.0f}} m<extra></extra>",
             )
         )
-    fig.update_layout(**_layout_base("This Window: Error vs Horizon", height=310))
-    fig.update_xaxes(title_text="Prediction horizon (s)", dtick=20)
-    fig.update_yaxes(title_text="3D position error (m)", rangemode="tozero")
+    fig.update_layout(
+        **_layout_base(
+            "Window Error vs Horizon",
+            height=height,
+            show_legend=show_legend,
+            top_margin=62 if show_legend else 34,
+            bottom_margin=36,
+        )
+    )
+    fig.update_xaxes(title_text="Horizon (s)", dtick=20, title_font={"size": 11})
+    fig.update_yaxes(title_text="3D error (m)", rangemode="tozero", title_font={"size": 11})
     return fig
 
 

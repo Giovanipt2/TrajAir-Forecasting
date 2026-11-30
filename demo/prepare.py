@@ -101,7 +101,12 @@ def export_plan_b_html(
         week, src, num = scene_key
         output_path = Path(demo_root) / f"plan_b_{experiment}_{split}_{week}_{src}_{num}.html"
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    fig.write_html(str(output_path), include_plotlyjs=True, auto_play=False)
+    fig.write_html(
+        str(output_path),
+        include_plotlyjs=True,
+        auto_play=False,
+        config={"displayModeBar": False},
+    )
     return output_path
 
 
