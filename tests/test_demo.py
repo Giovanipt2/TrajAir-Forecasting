@@ -154,6 +154,18 @@ def test_core_tables_scenes_and_predictions(demo_workdir: Path) -> None:
     assert src3 == "demo" and pos_cached is not None
     np.testing.assert_allclose(pos_run, pos_cached, atol=1e-5)
 
+    # Classical runs without git-ignored model.joblib refit automatically in memory
+    assert cli.main(["train", "--experiment", "main", "--models", "ridge"]) == 0
+    ridge_run = next(r for r in discover_runs("main", runs_root) if r.model == "ridge")
+    (ridge_run.run_dir / "model.joblib").unlink()
+    (ridge_run.run_dir / "predictions" / "val.parquet").unlink()
+    ridge_pos, ridge_src = load_predictions(
+        ridge_run, "val", windows, cache_dir, demo_root=demo_root
+    )
+    assert ridge_src == "computed" and ridge_pos is not None
+    assert ridge_pos.shape == windows.P_true.shape
+    assert not (ridge_run.run_dir / "model.joblib").exists()
+
     # Scene replay data, telemetry, and highlights
     first_wid = str(windows.meta["window_id"].iloc[0])
     skey, aid, t = scene_key_of(first_wid)

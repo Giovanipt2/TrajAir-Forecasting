@@ -30,7 +30,7 @@ When `test_unlocked: true` in `configs/experiments/main.yaml` (Phase 3.1), pass 
 
 * **Neural networks (`mlp`, `gru`, `transformer`):** checkpoints (`checkpoints/best.pt`) are committed to Git and saved/loaded on CPU (`map_location="cpu"`). Once trained and merged, 2D/3D replay and live `"What if"` wind inference work automatically on every machine.
 * **Physics (`constant_velocity`):** `model.json` is committed to Git and works everywhere.
-* **Classical models (`ridge`, `knn`, `lightgbm`):** `.joblib` weights and `predictions/*.parquet` stay local (`.gitignore`). Without them, summary charts and leaderboards still display from `eval/<split>/metrics.json`; to replay their trajectories on another laptop, either keep local predictions/weights or run `uv run trajair train --experiment main --models ridge knn lightgbm` locally (or add automatic refit on missing `.joblib` per `TEAM_PLAN.md`).
+* **Classical models (`ridge`, `knn`, `lightgbm`):** `.joblib` weights and `predictions/*.parquet` stay local (`.gitignore`). When missing on another laptop, `demo/core.py` automatically refits classical models in memory from the local cache on first load (never modifying `runs/`) and caches their predictions under `data/demo/predictions/`.
 * **Offline Plan B HTML:** exported `.html` files embed Plotly.js (`include_plotlyjs=True`) and run directly in any browser with no Python or internet connection.
 
 ## Structure

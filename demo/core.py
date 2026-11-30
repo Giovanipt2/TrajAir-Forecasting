@@ -831,6 +831,9 @@ def demo_prediction_path(run: RunInfo, split: str, demo_root: Path = DEMO_ROOT) 
 def load_model(run: RunInfo, cache_dir: Path, device: str = "cpu") -> Forecaster:
     """Rebuild a fitted model from its run folder (as ``evaluate_run`` does).
 
+    Classical models whose git-ignored ``model.joblib`` stays on another machine are refitted
+    in memory from the cache's training/validation windows without modifying ``run.run_dir``.
+
     Args:
         run: The run.
         cache_dir: Cache folder of the run's data (holds ``scaler.json``).
@@ -841,19 +844,26 @@ def load_model(run: RunInfo, cache_dir: Path, device: str = "cpu") -> Forecaster
 
     Raises:
         KeyError: If the model is not implemented on this branch.
-        FileNotFoundError: If the fitted state is missing (for example a classical model
-            whose ``model.joblib`` stays on another machine).
+        FileNotFoundError: If a non-classical model's fitted state is missing.
     """
+    cache_path = Path(cache_dir)
     model = build_model(
         run.model,
         run.config.model.params,
-        ModelContext.from_cache(Path(cache_dir), run.config.data),
+        ModelContext.from_cache(cache_path, run.config.data),
     )
     if hasattr(model, "device"):
         import torch
 
         model.device = torch.device(device)
-    model.load(run.run_dir)
+    try:
+        model.load(run.run_dir)
+    except FileNotFoundError:
+        if run.family != "classical":
+            raise
+        train = load_windows(cache_path, "train")
+        val = load_windows(cache_path, "val")
+        model.fit(train, val, None)
     return model
 
 
