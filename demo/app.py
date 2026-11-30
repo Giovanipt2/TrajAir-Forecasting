@@ -237,9 +237,9 @@ def _get_predictions(
 # --------------------------------------------------------------------------- UI helpers
 
 
-def _chart(fig) -> None:
+def _chart(fig, key: str | None = None) -> None:
     """Render a Plotly figure without Streamlit theme overrides or floating toolbar."""
-    st.plotly_chart(fig, width="stretch", theme=None, config=PLOTLY_CONFIG)
+    st.plotly_chart(fig, width="stretch", theme=None, config=PLOTLY_CONFIG, key=key)
 
 
 def _jump_to_window(window_id: str, catalog: pd.DataFrame, split: str) -> None:
@@ -565,6 +565,7 @@ def _render_simulation_tab(
                 pred_step=data_cfg.pred_step,
                 camera_preset="side",
                 whatif_predictions=whatif_preds,
+                whatif_wind=whatif_wind,
                 height=560,
             )
         else:
@@ -576,7 +577,7 @@ def _render_simulation_tab(
                 obs_len=data_cfg.obs_len,
                 step_s=2,
             )
-        _chart(fig)
+        _chart(fig, key=f"main_sim_{view_mode}")
 
     # ---------------------------------------- RIGHT: Telemetry + Window Errors + Synced Charts
     with right_col:

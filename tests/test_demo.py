@@ -203,9 +203,18 @@ def test_plots_and_plan_b_export(demo_workdir: Path, monkeypatch: pytest.MonkeyP
         assert isinstance(fig, go.Figure) and len(fig.data) > 0
 
     names_2d = {tr.name for tr in fig2d.data}
+    names_3d = {tr.name for tr in fig3d.data if tr.showlegend is not False}
+    names_anim = {tr.name for tr in anim.data if tr.showlegend is not False}
     assert "Runway: 1.46 km" in names_2d
     assert f"Our Plane: {icao(aid)}" in names_2d
     assert not any("Observed" in str(n) for n in names_2d)
+    assert len(fig2d.layout.annotations) == len(fig3d.layout.annotations)
+    assert len(fig2d.layout.annotations) == len(anim.layout.annotations)
+    ranks_2d = {tr.name: tr.legendrank for tr in fig2d.data if tr.showlegend is not False}
+    ranks_3d = {tr.name: tr.legendrank for tr in fig3d.data if tr.showlegend is not False}
+    assert all(ranks_2d[k] == ranks_3d[k] for k in ranks_2d.keys() & ranks_3d.keys())
+    assert {"Runway: 1.46 km", "Past track", "True future (120 s)"} <= names_3d
+    assert {"Runway: 1.46 km", "Past track", "True future (120 s)"} <= names_anim
 
     assert len(anim.frames) >= 2
     expected_dyn_len = len(anim.frames[0].data)

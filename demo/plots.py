@@ -110,7 +110,7 @@ def _auto_bounds_2d(
     pad_km: float = 0.85,
     min_span_km: float = 3.2,
 ) -> tuple[list[float], list[float]]:
-    """Compute tight square-friendly [xmin, xmax], [ymin, ymax] bounds including the runway."""
+    """Compute tight square bounds [xmin, xmax], [ymin, ymax] including the runway."""
     valid = [pts for pts in points_xy if len(pts) > 0]
     valid.append(RUNWAY)
     stacked = np.vstack(valid)
@@ -119,7 +119,8 @@ def _auto_bounds_2d(
     cx, cy = 0.5 * (xmin + xmax), 0.5 * (ymin + ymax)
     half_x = max(0.5 * (xmax - xmin) + pad_km, 0.5 * min_span_km)
     half_y = max(0.5 * (ymax - ymin) + pad_km, 0.5 * min_span_km)
-    return [float(cx - half_x), float(cx + half_x)], [float(cy - half_y), float(cy + half_y)]
+    half = max(half_x, half_y)
+    return [float(cx - half), float(cx + half)], [float(cy - half), float(cy + half)]
 
 
 def _layout_base(
@@ -138,14 +139,16 @@ def _layout_base(
         "title": {
             "text": title,
             "font": {"size": 14},
-            "y": 0.98,
+            "x": 0.01,
+            "xanchor": "left",
+            "y": 0.985,
             "yanchor": "top",
         },
         "height": height,
         "margin": {
             "l": 48,
-            "r": 155 if use_right else right_margin,
-            "t": 44 if (not show_legend or use_right) else top_margin,
+            "r": 170 if use_right else right_margin,
+            "t": 48 if (not show_legend or use_right) else top_margin,
             "b": bottom_margin,
         },
         "template": "plotly_white",
@@ -157,11 +160,12 @@ def _layout_base(
             layout["legend"] = {
                 "orientation": "v",
                 "yanchor": "top",
-                "y": 1.0,
+                "y": 0.98,
                 "xanchor": "left",
                 "x": 1.02,
                 "font": {"size": 11},
                 "itemsizing": "constant",
+                "traceorder": "normal",
             }
         else:
             layout["legend"] = {
@@ -176,35 +180,8 @@ def _layout_base(
     return layout
 
 
-def _add_airport_2d(fig: go.Figure, wind_x: float, wind_y: float, show_ring: bool = False) -> None:
-    """Add red KBTP Runway and a fixed top-left wind indicator in paper coordinates."""
-    if show_ring:
-        rx, ry = _circle_xy(AIRSPACE_RADIUS_KM)
-        fig.add_trace(
-            go.Scatter(
-                x=rx,
-                y=ry,
-                mode="lines",
-                line={"color": "rgba(120, 130, 140, 0.28)", "width": 1.0, "dash": "dot"},
-                name="5 km zone",
-                hoverinfo="skip",
-            )
-        )
-
-    fig.add_trace(
-        go.Scatter(
-            x=RUNWAY[:, 0],
-            y=RUNWAY[:, 1],
-            mode="lines",
-            line={"color": _RUNWAY_COLOR, "width": 8},
-            name=f"Runway: {RUNWAY_LENGTH_KM:.2f} km",
-            hovertemplate=(
-                f"KBTP Runway ({RUNWAY_LENGTH_KM:.2f} km)<br>"
-                "x=%{x:.2f} km, y=%{y:.2f} km<extra></extra>"
-            ),
-        )
-    )
-
+def _add_wind_badge(fig: go.Figure, wind_x: float, wind_y: float) -> None:
+    """Add identical wind summary badge and directional arrow in top-left paper coords."""
     info = wind_summary(wind_x, wind_y)
     speed = info["speed_mps"]
     side = info["pattern_side"]
@@ -261,6 +238,39 @@ def _add_airport_2d(fig: go.Figure, wind_x: float, wind_y: float, show_ring: boo
             borderwidth=1,
             borderpad=3,
         )
+
+
+def _add_airport_2d(fig: go.Figure, wind_x: float, wind_y: float, show_ring: bool = False) -> None:
+    """Add red KBTP Runway and wind indicator in 2D."""
+    if show_ring:
+        rx, ry = _circle_xy(AIRSPACE_RADIUS_KM)
+        fig.add_trace(
+            go.Scatter(
+                x=rx,
+                y=ry,
+                mode="lines",
+                line={"color": "rgba(120, 130, 140, 0.28)", "width": 1.0, "dash": "dot"},
+                name="5 km zone",
+                legendrank=90,
+                hoverinfo="skip",
+            )
+        )
+
+    fig.add_trace(
+        go.Scatter(
+            x=RUNWAY[:, 0],
+            y=RUNWAY[:, 1],
+            mode="lines",
+            line={"color": _RUNWAY_COLOR, "width": 8},
+            name=f"Runway: {RUNWAY_LENGTH_KM:.2f} km",
+            legendrank=10,
+            hovertemplate=(
+                f"KBTP Runway ({RUNWAY_LENGTH_KM:.2f} km)<br>"
+                "x=%{x:.2f} km, y=%{y:.2f} km<extra></extra>"
+            ),
+        )
+    )
+    _add_wind_badge(fig, wind_x, wind_y)
 
 
 def scene_figure_2d(
@@ -323,10 +333,10 @@ def scene_figure_2d(
                     x=trail[:, 0],
                     y=trail[:, 1],
                     mode="lines",
-                    line={"color": "rgba(127, 140, 141, 0.45)", "width": 1.5},
+                    line={"color": "rgba(148, 163, 184, 0.55)", "width": 1.6},
                     name="Other traffic",
                     legendgroup="other",
-                    showlegend=first_other,
+                    showlegend=False,
                     hoverinfo="skip",
                 )
             )
@@ -340,9 +350,10 @@ def scene_figure_2d(
                     text=[icao(other_id)],
                     textposition="top center",
                     textfont={"size": 9, "color": _OTHER_COLOR},
-                    name="Other aircraft",
+                    name="Other traffic",
                     legendgroup="other",
-                    showlegend=False,
+                    legendrank=80,
+                    showlegend=first_other,
                     hovertemplate=(
                         f"Other {icao(other_id)}<br>"
                         f"x=%{{x:.2f}} km, y=%{{y:.2f}} km, z={pos[2]:.2f} km<extra></extra>"
@@ -362,8 +373,9 @@ def scene_figure_2d(
                 x=past_xyz[:, 0],
                 y=past_xyz[:, 1],
                 mode="lines",
-                line={"color": _PAST_COLOR, "width": 2.6},
+                line={"color": _PAST_COLOR, "width": 2.8},
                 name="Past track",
+                legendrank=20,
                 hovertemplate="Past<br>x=%{x:.2f} km, y=%{y:.2f} km<extra></extra>",
             )
         )
@@ -387,6 +399,7 @@ def scene_figure_2d(
                     marker={"size": 6, "color": _TRUE_COLOR, "symbol": "circle-open"},
                     customdata=np.column_stack([["t=0s", *horizons], tz]),
                     name="True future (120 s)",
+                    legendrank=30,
                     hovertemplate=(
                         "True %{customdata[0]}<br>"
                         "x=%{x:.2f} km, y=%{y:.2f} km, z=%{customdata[1]:.2f} km<extra></extra>"
@@ -411,6 +424,7 @@ def scene_figure_2d(
                     marker={"size": 6, "color": info.color},
                     customdata=np.column_stack([["t=0s", *horizons], pz, err]),
                     name=info.label,
+                    legendrank=40 + model_order(model_name),
                     hovertemplate=(
                         f"{info.label} %{{customdata[0]}}<br>"
                         "x=%{x:.2f} km, y=%{y:.2f} km, z=%{customdata[1]:.2f} km<br>"
@@ -436,6 +450,7 @@ def scene_figure_2d(
                         marker={"size": 7, "color": info.color, "symbol": "star"},
                         customdata=np.column_stack([["t=0s", *horizons], pz]),
                         name=f"{info.label} (simulated wind)",
+                        legendrank=60 + model_order(model_name),
                         hovertemplate=(
                             f"{info.label} (sim wind) %{{customdata[0]}}<br>"
                             "x=%{x:.2f} km, y=%{y:.2f} km, z=%{customdata[1]:.2f} km<extra></extra>"
@@ -461,6 +476,7 @@ def scene_figure_2d(
                     "line": {"color": "#111111", "width": 1.2},
                 },
                 name=f"Our Plane: {icao(aircraft_id)}",
+                legendrank=70,
                 hovertemplate=(
                     f"Our Plane {icao(aircraft_id)} at t={t}s<br>"
                     f"x=%{{x:.2f}} km, y=%{{y:.2f}} km, z={cur[2]:.3f} km "
@@ -504,6 +520,7 @@ def scene_figure_3d(
     show_stems: bool = True,
     camera_preset: str = "side",
     whatif_predictions: dict[str, np.ndarray] | None = None,
+    whatif_wind: tuple[float, float] | None = None,
     title: str | None = None,
     height: int = 560,
 ) -> go.Figure:
@@ -524,12 +541,14 @@ def scene_figure_3d(
         show_stems: Draw vertical drop-lines to field elevation for depth perception.
         camera_preset: ``isometric``, ``approach``, ``side`` or ``top``.
         whatif_predictions: Optional ``{model: array(T, 3)}`` under modified wind.
+        whatif_wind: Optional ``(wind_x, wind_y)`` to display on the wind badge.
         title: Custom plot title.
         height: Figure height in pixels.
 
     Returns:
         Configured 3D Plotly Figure.
     """
+    wind_x, wind_y = whatif_wind if whatif_wind is not None else _wind_at(scene, aircraft_id, t)
     fig = go.Figure()
     fig.add_trace(
         go.Scatter3d(
@@ -539,12 +558,14 @@ def scene_figure_3d(
             mode="lines",
             line={"color": _RUNWAY_COLOR, "width": 9},
             name=f"Runway: {RUNWAY_LENGTH_KM:.2f} km",
+            legendrank=10,
             hovertemplate=(
                 f"KBTP Runway ({RUNWAY_LENGTH_KM:.2f} km)<br>"
                 "x=%{x:.2f} km, y=%{y:.2f} km, z=0.38 km<extra></extra>"
             ),
         )
     )
+    _add_wind_badge(fig, wind_x, wind_y)
 
     if show_other:
         first_other = True
@@ -563,9 +584,10 @@ def scene_figure_3d(
                     y=trail[:, 1],
                     z=trail[:, 2],
                     mode="lines",
-                    line={"color": "rgba(127, 140, 141, 0.45)", "width": 2},
+                    line={"color": "rgba(148, 163, 184, 0.55)", "width": 2},
                     name="Other traffic",
-                    showlegend=first_other,
+                    legendgroup="other",
+                    showlegend=False,
                     hoverinfo="skip",
                 )
             )
@@ -576,10 +598,13 @@ def scene_figure_3d(
                     y=[pos[1]],
                     z=[pos[2]],
                     mode="markers+text",
-                    marker={"size": 4, "color": _OTHER_COLOR},
+                    marker={"size": 4.5, "color": _OTHER_COLOR, "symbol": "diamond"},
                     text=[icao(other_id)],
                     textfont={"size": 9, "color": _OTHER_COLOR},
-                    showlegend=False,
+                    name="Other traffic",
+                    legendgroup="other",
+                    legendrank=80,
+                    showlegend=first_other,
                     hovertemplate=(
                         f"Other {icao(other_id)}<br>"
                         "x=%{x:.2f}, y=%{y:.2f}, z=%{z:.2f} km<extra></extra>"
@@ -602,6 +627,7 @@ def scene_figure_3d(
                 mode="lines",
                 line={"color": _PAST_COLOR, "width": 4},
                 name="Past track",
+                legendrank=20,
             )
         )
 
@@ -620,9 +646,10 @@ def scene_figure_3d(
                     z=t_pts[:, 2],
                     mode="lines+markers",
                     line={"color": _TRUE_COLOR, "width": 4, "dash": "dash"},
-                    marker={"size": 3.5, "color": _TRUE_COLOR},
+                    marker={"size": 4.5, "color": _TRUE_COLOR, "symbol": "circle-open"},
                     customdata=["t=0s", *horizons],
                     name="True future (120 s)",
+                    legendrank=30,
                     hovertemplate=(
                         "True %{customdata}<br>x=%{x:.2f}, y=%{y:.2f}, z=%{z:.2f} km<extra></extra>"
                     ),
@@ -655,9 +682,10 @@ def scene_figure_3d(
                     z=pts[:, 2],
                     mode="lines+markers",
                     line={"color": info.color, "width": 4},
-                    marker={"size": 3.5, "color": info.color},
+                    marker={"size": 4, "color": info.color},
                     customdata=np.column_stack([["t=0s", *horizons], err]),
                     name=info.label,
+                    legendrank=40 + model_order(model_name),
                     hovertemplate=(
                         f"{info.label} %{{customdata[0]}}<br>"
                         "x=%{x:.2f}, y=%{y:.2f}, z=%{z:.2f} km<br>"
@@ -692,9 +720,10 @@ def scene_figure_3d(
                         z=pts[:, 2],
                         mode="lines+markers",
                         line={"color": info.color, "width": 4, "dash": "dot"},
-                        marker={"size": 4, "color": info.color, "symbol": "diamond"},
+                        marker={"size": 4.5, "color": info.color, "symbol": "diamond"},
                         customdata=["t=0s", *horizons],
                         name=f"{info.label} (simulated wind)",
+                        legendrank=60 + model_order(model_name),
                     )
                 )
 
@@ -710,6 +739,7 @@ def scene_figure_3d(
                 mode="markers",
                 marker={"size": 7, "color": _PLANE_COLOR, "symbol": "diamond"},
                 name=f"Our Plane: {icao(aircraft_id)}",
+                legendrank=70,
             )
         )
         if show_stems:
@@ -814,6 +844,7 @@ def scene_animation_2d(
                 textposition="top center",
                 textfont={"size": 9, "color": _OTHER_COLOR},
                 name="Other traffic",
+                legendrank=80,
             )
         )
 
@@ -825,8 +856,9 @@ def scene_animation_2d(
                 x=past_xyz[:, 0].tolist(),
                 y=past_xyz[:, 1].tolist(),
                 mode="lines",
-                line={"color": _PAST_COLOR, "width": 2.6},
+                line={"color": _PAST_COLOR, "width": 2.8},
                 name="Past track",
+                legendrank=20,
             )
         )
 
@@ -847,6 +879,7 @@ def scene_animation_2d(
                 line={"color": _TRUE_COLOR, "width": 2.8, "dash": "dash"},
                 marker={"size": 6, "color": _TRUE_COLOR, "symbol": "circle-open"},
                 name="True future (120 s)",
+                legendrank=30,
             )
         )
 
@@ -868,6 +901,7 @@ def scene_animation_2d(
                     line={"color": info.color, "width": 2.8},
                     marker={"size": 6, "color": info.color},
                     name=info.label,
+                    legendrank=40 + model_order(mname),
                 )
             )
 
@@ -889,6 +923,7 @@ def scene_animation_2d(
                     "line": {"color": "#111111", "width": 1.2},
                 },
                 name=f"Our Plane: {icao(aircraft_id)}",
+                legendrank=70,
             )
         )
         return traces
