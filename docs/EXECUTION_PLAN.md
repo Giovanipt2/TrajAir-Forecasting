@@ -533,7 +533,7 @@ All three take `X` (B, 11, F) and return (B, 36), reshaped to (B, 12, 3).
   - FLOPs measurable with `torch.utils.flop_counter.FlopCounterMode` (MLP, Transformer); for the GRU, an analytical count;
   - shuffling the order of the 11 input steps changes the Transformer's output, which proves the position embedding is used.
 
-### [ ] 2.3 Hyperparameter search (one Optuna study per network)
+### [~] 2.3 Hyperparameter search (one Optuna study per network)
 
 - **Goal:** a defensible configuration for each network, chosen on validation only.
 - **Do:** `trajair tune --model <mlp|gru|transformer> --trials 20`.
@@ -547,7 +547,7 @@ All three take `X` (B, 11, F) and return (B, 36), reshaped to (B, 12, 3).
 - **Parallelism:** each network's study runs on a different machine.
 - **Done when:** the three YAML files contain tuned values and the study files are committed.
 
-### [ ] 2.4 Final training: 3 seeds per network
+### [~] 2.4 Final training: 3 seeds per network
 
 - **Do:** `trajair train --experiment main --models <network> --seeds 1 2 3`, one network per machine.
 - **Done when:** 9 completed runs with validation metrics, and `best.pt` committed.

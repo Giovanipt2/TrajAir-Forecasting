@@ -4,10 +4,10 @@ family: deep
 params:
   num_layers: 3
   hidden_size: 512
-  dropout: 0.20454608973104502
+  dropout: 0.06554018451381932
 train:
   optimizer: adamw
-  lr: 0.00033965402163917304
+  lr: 0.0002455711891239371
   weight_decay: 0.0001
   batch_size: 256
   max_epochs: 200

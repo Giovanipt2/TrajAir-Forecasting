@@ -20,7 +20,7 @@ model:
   params:
     num_layers: 3
     hidden_size: 256
-    dropout: 0.09129848381581551
+    dropout: 0.09129848381581548
 seed: 0
 data:
   weeks:
@@ -46,7 +46,7 @@ data:
   neighbor_features: false
 train:
   optimizer: adamw
-  lr: 0.0009048152606009878
+  lr: 0.0009048152606009871
   weight_decay: 0.0001
   batch_size: 256
   max_epochs: 60

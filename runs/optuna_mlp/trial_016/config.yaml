@@ -18,9 +18,9 @@ model:
   name: mlp
   family: deep
   params:
-    num_layers: 3
+    num_layers: 1
     hidden_size: 256
-    dropout: 0.2196143373044574
+    dropout: 0.09858950567290586
 seed: 0
 data:
   weeks:
@@ -46,7 +46,7 @@ data:
   neighbor_features: false
 train:
   optimizer: adamw
-  lr: 0.001954895720441418
+  lr: 0.00021261351865746033
   weight_decay: 0.0001
   batch_size: 256
   max_epochs: 60
