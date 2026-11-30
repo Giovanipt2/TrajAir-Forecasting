@@ -127,22 +127,25 @@ def _layout_base(
     height: int = 480,
     *,
     show_legend: bool = True,
-    top_margin: int = 72,
+    legend_side: str = "top",
+    top_margin: int = 86,
     bottom_margin: int = 42,
+    right_margin: int = 18,
 ) -> dict[str, Any]:
     """Return common clean Plotly layout defaults without overlapping legends."""
+    use_right = show_legend and legend_side == "right"
     layout: dict[str, Any] = {
         "title": {
             "text": title,
             "font": {"size": 14},
-            "y": 0.97,
+            "y": 0.98,
             "yanchor": "top",
         },
         "height": height,
         "margin": {
-            "l": 46,
-            "r": 18,
-            "t": top_margin if show_legend else 38,
+            "l": 48,
+            "r": 155 if use_right else right_margin,
+            "t": 44 if (not show_legend or use_right) else top_margin,
             "b": bottom_margin,
         },
         "template": "plotly_white",
@@ -150,15 +153,26 @@ def _layout_base(
         "hovermode": "closest",
     }
     if show_legend:
-        layout["legend"] = {
-            "orientation": "h",
-            "yanchor": "bottom",
-            "y": 1.01,
-            "xanchor": "center",
-            "x": 0.5,
-            "font": {"size": 10},
-            "itemsizing": "constant",
-        }
+        if use_right:
+            layout["legend"] = {
+                "orientation": "v",
+                "yanchor": "top",
+                "y": 1.0,
+                "xanchor": "left",
+                "x": 1.02,
+                "font": {"size": 11},
+                "itemsizing": "constant",
+            }
+        else:
+            layout["legend"] = {
+                "orientation": "h",
+                "yanchor": "bottom",
+                "y": 1.02,
+                "xanchor": "center",
+                "x": 0.5,
+                "font": {"size": 10},
+                "itemsizing": "constant",
+            }
     return layout
 
 
@@ -460,7 +474,9 @@ def scene_figure_2d(
     fig_title = (
         title or f"KBTP Top View — {week} · scene {scene_num} · {icao(aircraft_id)} · t={t}s"
     )
-    fig.update_layout(**_layout_base(fig_title, height=height, top_margin=76, bottom_margin=42))
+    fig.update_layout(
+        **_layout_base(fig_title, height=height, legend_side="right", bottom_margin=44)
+    )
     fig.update_xaxes(title_text="x along runway (km)", range=xr, zeroline=True)
     fig.update_yaxes(
         title_text="y across runway (km)",
@@ -723,7 +739,7 @@ def scene_figure_3d(
         title or f"KBTP 3D Airspace — {week} · scene {scene_num} · {icao(aircraft_id)} · t={t}s"
     )
     fig.update_layout(
-        **_layout_base(fig_title, height=height, top_margin=76, bottom_margin=20),
+        **_layout_base(fig_title, height=height, legend_side="right", bottom_margin=20),
         scene={
             "xaxis": {"title": "x along runway (km)", "range": xr},
             "yaxis": {"title": "y across runway (km)", "range": yr},
@@ -901,8 +917,8 @@ def scene_animation_2d(
     fig.update_layout(
         **_layout_base(
             f"TrajAir Replay Animation — {week} · scene {scene_num} · {icao(aircraft_id)}",
-            height=540,
-            top_margin=76,
+            height=560,
+            legend_side="right",
             bottom_margin=95,
         ),
         updatemenus=[

@@ -74,8 +74,8 @@ from demo.plots import (  # noqa: E402
 )
 from trajair_forecasting.data.windows import WindowSet  # noqa: E402
 
+# Hide Plotly's floating toolbar across every chart.
 PLOTLY_CONFIG: dict[str, bool] = {"displayModeBar": False}
-"""Hide Plotly's zoom/pan/camera floating toolbar across every chart."""
 
 _HIGHLIGHT_LABELS: dict[str, str] = {
     "turning": "Turning",
