@@ -119,9 +119,7 @@ def optuna_search(
         ValueError: If ``trials < 1`` or no trial completed successfully.
     """
     if model not in OPTUNA_SPACES:
-        raise KeyError(
-            f"no Optuna space for '{model}'; Optuna models: {sorted(OPTUNA_SPACES)}"
-        )
+        raise KeyError(f"no Optuna space for '{model}'; Optuna models: {sorted(OPTUNA_SPACES)}")
     if trials < 1:
         raise ValueError(f"trials must be at least 1, got {trials}")
 
@@ -314,9 +312,7 @@ def _write_optuna_params(
     atomic_write_text(path, header + yaml.safe_dump(content, sort_keys=False))
 
 
-def _save_study_figures(
-    study: optuna.Study, model: str, figures_dir: Path
-) -> tuple[Path, ...]:
+def _save_study_figures(study: optuna.Study, model: str, figures_dir: Path) -> tuple[Path, ...]:
     """Save Optuna optimization history and parameter importances to PNG files."""
     matplotlib.use("Agg")
     figures_dir.mkdir(parents=True, exist_ok=True)

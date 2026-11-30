@@ -93,9 +93,7 @@ OPTUNA_SPACES: dict[str, SpaceSampler] = {
 """Model name -> Optuna sampler function."""
 
 
-def sample_optuna_params(
-    model: str, trial: optuna.Trial
-) -> tuple[dict[str, Any], dict[str, Any]]:
+def sample_optuna_params(model: str, trial: optuna.Trial) -> tuple[dict[str, Any], dict[str, Any]]:
     """Sample ``(model_params, train_params)`` for ``model`` from an Optuna trial.
 
     Args:
@@ -109,9 +107,7 @@ def sample_optuna_params(
         KeyError: If ``model`` has no Optuna search space.
     """
     if model not in OPTUNA_SPACES:
-        raise KeyError(
-            f"no Optuna space for '{model}'; Optuna models: {sorted(OPTUNA_SPACES)}"
-        )
+        raise KeyError(f"no Optuna space for '{model}'; Optuna models: {sorted(OPTUNA_SPACES)}")
     return OPTUNA_SPACES[model](trial)
 
 

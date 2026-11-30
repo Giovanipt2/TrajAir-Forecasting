@@ -195,8 +195,10 @@ class RunRecord:
             raise ValueError(
                 f"run ({experiment}, {model}, {seed}) does not match its config {expected}"
             )
-        resolved_dir = Path(run_dir) if run_dir is not None else run_dir_for(
-            experiment, model, seed, runs_root
+        resolved_dir = (
+            Path(run_dir)
+            if run_dir is not None
+            else run_dir_for(experiment, model, seed, runs_root)
         )
         if resolved_dir.exists():
             if not overwrite:

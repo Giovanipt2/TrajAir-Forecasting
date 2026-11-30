@@ -9,12 +9,12 @@ import optuna
 import pytest
 import torch
 import yaml
+from synthetic import WEEK, write_synthetic_week
 from torch import nn
 
-from tests.synthetic import WEEK, write_synthetic_week
 from trajair_forecasting.data.windows import WindowSet
 from trajair_forecasting.models import MODEL_CLASSES
-from trajair_forecasting.models.base import Forecaster, ModelContext
+from trajair_forecasting.models.base import Forecaster
 from trajair_forecasting.models.network import network_forecaster
 from trajair_forecasting.registry.run import load_run
 from trajair_forecasting.tuning.optuna_search import optuna_search
@@ -71,15 +71,17 @@ def _setup_workspace(tmp_path: Path) -> tuple[Path, Path]:
     shutil.copytree(REPO_CONFIG_DIR, config_dir)
     data_cfg = yaml.safe_load((config_dir / "data.yaml").read_text(encoding="utf-8"))
     data_cfg["weeks"] = [WEEK]
-    (config_dir / "data.yaml").write_text(yaml.safe_dump(data_cfg, sort_keys=False), encoding="utf-8")
+    (config_dir / "data.yaml").write_text(
+        yaml.safe_dump(data_cfg, sort_keys=False), encoding="utf-8"
+    )
     data_root = write_synthetic_week(tmp_path / "data")
     return config_dir, data_root
 
 
 def test_sample_optuna_params_covers_all_models() -> None:
     """Every Optuna model samples valid hyperparameters (and Transformer heads divide d_model)."""
-    study = optuna.create_study(direction="minimize")
     for model in OPTUNA_SPACES:
+        study = optuna.create_study(direction="minimize")
         trial = study.ask()
         model_params, train_params = sample_optuna_params(model, trial)
         assert isinstance(model_params, dict)
