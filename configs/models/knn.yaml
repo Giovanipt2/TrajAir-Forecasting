@@ -1,7 +1,6 @@
-# k-nearest neighbours on the 68 standardised features (step 1.5).
-# Initial values; `trajair tune` writes the best of k in {1, 3, 5, 10, 20, 50} x
-# weights in {uniform, distance} (Appendix A).
+# Tuned by `trajair tune --model knn` on 2026-11-30: grid search on validation ADE
+# (search space: EXECUTION_PLAN Appendix A; results: runs/tune_knn/grid.csv).
 family: classical
 params:
-  n_neighbors: 10
-  weights: uniform
+  n_neighbors: 20
+  weights: distance

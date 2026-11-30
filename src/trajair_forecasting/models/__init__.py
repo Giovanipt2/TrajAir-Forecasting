@@ -8,6 +8,7 @@ module, add **one line** to :data:`MODEL_CLASSES` (the key is the name of its
 from typing import Any
 
 from trajair_forecasting.models.base import Forecaster, ModelContext
+from trajair_forecasting.models.classical import KNN, LightGBM, Ridge
 from trajair_forecasting.models.gru import GRUModule
 from trajair_forecasting.models.mlp import MLPModule
 from trajair_forecasting.models.network import network_forecaster
@@ -16,6 +17,9 @@ from trajair_forecasting.models.transformer import TransformerModule
 
 MODEL_CLASSES: dict[str, type[Forecaster]] = {
     "constant_velocity": ConstantVelocity,
+    "ridge": Ridge,
+    "knn": KNN,
+    "lightgbm": LightGBM,
     "mlp": network_forecaster(MLPModule),
     "gru": network_forecaster(GRUModule),
     "transformer": network_forecaster(TransformerModule),

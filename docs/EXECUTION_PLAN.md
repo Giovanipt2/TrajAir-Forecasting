@@ -461,7 +461,7 @@ EDA-8 deliberately uses the train folders, not test, so the test set stays untou
   - `trajair train --experiment main --models constant_velocity`, then `trajair evaluate --split val`.
 - **Done when:** the run folder is complete and the validation metrics are written. The k = 1 result is consistent with EDA-8.
 
-### [ ] 1.5 Classical baselines: Ridge, k-NN, LightGBM
+### [~] 1.5 Classical baselines: Ridge, k-NN, LightGBM
 
 - **Goal:** the classical rungs of the ladder, evaluated on validation.
 - **Inputs:**
@@ -788,4 +788,5 @@ Append-only. Date · decision · why.
 - 2026-11-30 · Model zoo (2.2): MLP = flatten → `num_layers` × (Linear, ReLU, Dropout) → Linear; GRU = Linear projection to `hidden_size` → GRU (dropout between layers) → last hidden state → head; Transformer = Linear projection to `d_model` + learned [CLS] + learned positions (`obs_len + 1`, init N(0, 0.02)) → pre-norm encoder (PyTorch default ReLU feed-forward, no mask) → final LayerNorm → [CLS] → head; head = Linear(w, w) → ReLU → Dropout → Linear(w, 36) with w the encoder width (no extra hyperparameter) · the plan's architectures with the fewest added choices; head width tied to the tuned width.
 - 2026-11-30 · FLOPs are counted with PyTorch's `FlopCounterMode` for all three networks, on one forward pass with gradients enabled; counts match a hand count exactly (tests) · under `no_grad`, `nn.TransformerEncoder` takes a fused fast path that the counter misses (0 FLOPs); with gradients enabled the GRU is counted too, so the analytical GRU count planned in 2.2 is only used as a test reference.
 - 2026-11-30 · First real-data timing on the M5 Pro (MPS, initial hyperparameters): MLP 0.25 s, GRU 2.0 s, Transformer 1.6 s per epoch; after at most 8 epochs, validation ADE 0.67 / 0.65 / 0.68 km (constant velocity 1.81 km) · tuning (20 trials ≤ 60 epochs, pruned) fits in under an hour per network on one machine.
+- 2026-11-30 · Classical baselines (1.5): Ridge and k-NN use the 68 standardised flattened features (11 steps × 6 motion/position features + wind at `t`, looked up via `context.feature_index`), tuned on validation grids (`alpha = 316.23`, validation ADE 0.949 km; `k = 20`, distance weights, validation ADE 0.694 km). LightGBM keeps raw values and appends 7 features at `t` (`hypot(dx, dy)`, `sin/cos(atan2(dy, dx))`, `dz`, wrapped turn rate, `hypot(x, y)`, `atan2(-y, -x)`), fitting 36 boosters with `num_boost_round = 1000` and `early_stopping(50)`. On macOS (`darwin`), LightGBM defaults to `n_jobs = 1` in both `fit` and `predict` to prevent a dual-`libomp.dylib` OpenMP segfault when PyTorch is loaded in the same process (`pytest`, CLI, profiling); LightGBM tuning and `main/lightgbm/seed_1` wait for Optuna (2.3).
 - _(next: ablation model choice; test unlock dates)_
