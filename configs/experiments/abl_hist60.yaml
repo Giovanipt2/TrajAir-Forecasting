@@ -1,0 +1,8 @@
+# Ablation (Phase 4, stage 1): 60 s of observed history instead of 11 s.
+# Run by scripts/run_ablations.py; validation only.
+name: abl_hist60
+models: [lightgbm, mlp, gru, transformer]
+seeds: [1, 2, 3]            # deterministic models only run seed 1
+test_unlocked: false
+overrides:
+  data.obs_len: 60

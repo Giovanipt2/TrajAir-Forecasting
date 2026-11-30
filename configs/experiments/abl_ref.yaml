@@ -1,0 +1,9 @@
+# Reference for the ablations: the main configuration re-fitted for LightGBM, whose
+# main-run predictions are not kept locally (needed to score main on the common windows).
+# Deterministic: must reproduce main/lightgbm/seed_1.
+# Run by scripts/run_ablations.py; validation only.
+name: abl_ref
+models: [lightgbm]
+seeds: [1, 2, 3]            # deterministic models only run seed 1
+test_unlocked: false
+overrides: {}

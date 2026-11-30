@@ -11,6 +11,20 @@
 At the end, the best hyperparameters are written to ``configs/models/<model>.yaml`` and
 the history / importance plots are saved under ``report/figures/``. The test split is
 never used.
+
+**Other experiments never touch the main study or the model YAML files.** With
+``--experiment <name>`` other than ``main`` (ablation re-tuning, Phase 4), the experiment
+must list a single model, and:
+
+- the study and its trials live in ``runs/<name>/optuna_<model>/``;
+- the best values are written to the ``overrides`` of ``configs/experiments/<name>.yaml``
+  (``model.params.<key>`` and ``train.<key>``), so the experiment file records everything
+  it changes;
+- the plots are ``report/figures/optuna_<model>_<name>_*.png``.
+
+``space="wide"`` samples the larger network spaces of the re-tuning, and ``timeout_min``
+stops the study after that many minutes even if fewer trials ran. When the training
+settings ask for position noise, network trials train with it (``training.augment``).
 """
 
 import dataclasses
@@ -41,8 +55,9 @@ from trajair_forecasting.evaluation.metrics import overall_metrics
 from trajair_forecasting.models import build_model
 from trajair_forecasting.models.base import ModelContext
 from trajair_forecasting.registry.run import DEFAULT_RUNS_ROOT, RunRecord
+from trajair_forecasting.training.augment import augment_for
 from trajair_forecasting.tuning.spaces import (
-    OPTUNA_SPACES,
+    SPACES,
     sample_optuna_params,
     split_optuna_params,
 )
@@ -58,6 +73,26 @@ OPTUNA_PATIENCE = 8
 
 OPTUNA_PRUNER_WARMUP = 5
 """Warmup epochs before ``MedianPruner`` can prune a network trial."""
+
+MAIN_EXPERIMENT = "main"
+"""The only experiment whose tuning writes ``configs/models/`` and ``runs/optuna_<model>/``."""
+
+
+def study_dir_for(model: str, experiment: str, runs_root: Path = DEFAULT_RUNS_ROOT) -> Path:
+    """Return the folder of a model's Optuna study for an experiment.
+
+    Args:
+        model: Model name.
+        experiment: Experiment name.
+        runs_root: Root folder of all runs.
+
+    Returns:
+        ``<runs_root>/optuna_<model>`` for ``main``, otherwise
+        ``<runs_root>/<experiment>/optuna_<model>`` (inside the experiment's own folder).
+    """
+    if experiment == MAIN_EXPERIMENT:
+        return Path(runs_root) / f"optuna_{model}"
+    return Path(runs_root) / experiment / f"optuna_{model}"
 
 
 @dataclass(frozen=True)
@@ -94,6 +129,8 @@ def optuna_search(
     *,
     max_epochs: int = OPTUNA_MAX_EPOCHS,
     patience: int = OPTUNA_PATIENCE,
+    space: str = "default",
+    timeout_min: float | None = None,
 ) -> OptunaResult:
     """Run an Optuna study on validation and write the best values to the model YAML.
 
@@ -110,27 +147,39 @@ def optuna_search(
             ``cuda``).
         max_epochs: Epoch cap per network trial (default 60).
         patience: Early-stopping patience per network trial (default 8).
+        space: Search space, ``default`` or ``wide`` (larger networks, ablation re-tuning).
+        timeout_min: Stop starting new trials after this many minutes (``None``: no limit).
 
     Returns:
         Summary of the completed study.
 
     Raises:
-        KeyError: If ``model`` has no Optuna search space.
-        ValueError: If ``trials < 1`` or no trial completed successfully.
+        KeyError: If the space is unknown or has no entry for ``model``.
+        ValueError: If ``trials < 1``, ``timeout_min`` is not positive, a non-main
+            experiment lists more than one model, or no trial completed successfully.
     """
-    if model not in OPTUNA_SPACES:
-        raise KeyError(f"no Optuna space for '{model}'; Optuna models: {sorted(OPTUNA_SPACES)}")
+    if space not in SPACES or model not in SPACES[space]:
+        raise KeyError(
+            f"no {space} Optuna space for '{model}'; models: {sorted(SPACES.get(space, {}))}"
+        )
     if trials < 1:
         raise ValueError(f"trials must be at least 1, got {trials}")
+    if timeout_min is not None and timeout_min <= 0:
+        raise ValueError(f"timeout_min must be positive, got {timeout_min}")
 
     exp = load_experiment_config(experiment, config_dir)
+    if experiment != MAIN_EXPERIMENT and list(exp.models) != [model]:
+        raise ValueError(
+            f"tuning experiment '{experiment}' must list only '{model}' (its tuned values go "
+            f"to the experiment's overrides, shared by all its models); it lists {exp.models}"
+        )
     base = load_run_config(experiment, model, exp.seeds[0], config_dir)
     cache_dir, _ = prepare_data(base.data, data_root, cache_root or Path(data_root) / "cache")
     context = ModelContext.from_cache(cache_dir, base.data)
     train, val = load_window_set(cache_dir, "train"), load_window_set(cache_dir, "val")
     resolved_device = get_device(device) if base.model.family == "deep" else None
 
-    study_dir = Path(runs_root) / f"optuna_{model}"
+    study_dir = study_dir_for(model, experiment, runs_root)
     study_dir.mkdir(parents=True, exist_ok=True)
     storage_path = study_dir / "study.db"
     study = optuna.create_study(
@@ -143,7 +192,7 @@ def optuna_search(
     )
 
     def objective(trial: optuna.Trial) -> float:
-        model_params, train_params = sample_optuna_params(model, trial)
+        model_params, train_params = sample_optuna_params(model, trial, space)
         if base.model.family == "deep":
             return _run_network_trial(
                 trial=trial,
@@ -168,7 +217,11 @@ def optuna_search(
             val=val,
         )
 
-    study.optimize(objective, n_trials=trials)
+    study.optimize(
+        objective,
+        n_trials=trials,
+        timeout=timeout_min * 60 if timeout_min is not None else None,
+    )
 
     completed = [t for t in study.trials if t.state == optuna.trial.TrialState.COMPLETE]
     if not completed:
@@ -176,9 +229,15 @@ def optuna_search(
 
     best_params = {key: _plain(value) for key, value in study.best_params.items()}
     best_model_params, best_train_params = split_optuna_params(best_params)
-    config_path = config_dir / "models" / f"{model}.yaml"
-    _write_optuna_params(config_path, model, best_model_params, best_train_params)
-    figure_paths = _save_study_figures(study, model, Path(report_dir) / "figures")
+    if experiment == MAIN_EXPERIMENT:
+        config_path = config_dir / "models" / f"{model}.yaml"
+        _write_optuna_params(config_path, model, best_model_params, best_train_params)
+        stem = f"optuna_{model}"
+    else:
+        config_path = config_dir / "experiments" / f"{experiment}.yaml"
+        _write_experiment_overrides(config_path, model, best_model_params, best_train_params)
+        stem = f"optuna_{model}_{experiment}"
+    figure_paths = _save_study_figures(study, stem, Path(report_dir) / "figures")
     return OptunaResult(
         model=model,
         best_params=best_params,
@@ -245,6 +304,7 @@ def _run_network_trial(
     set_seed(0)
     candidate = build_model(base.model.name, trial_model.params, context)
     candidate.device = device
+    candidate.augment = augment_for(trial_train, context.feature_names)
     record.update_meta(
         trial_number=trial.number,
         data_fingerprint=data_fingerprint,
@@ -312,13 +372,53 @@ def _write_optuna_params(
     atomic_write_text(path, header + yaml.safe_dump(content, sort_keys=False))
 
 
-def _save_study_figures(study: optuna.Study, model: str, figures_dir: Path) -> tuple[Path, ...]:
-    """Save Optuna optimization history and parameter importances to PNG files."""
+def _write_experiment_overrides(
+    path: Path,
+    model: str,
+    model_params: dict[str, Any],
+    train_params: dict[str, Any],
+) -> None:
+    """Write tuned hyperparameters into the ``overrides`` of an experiment file.
+
+    Model hyperparameters become ``model.params.<key>`` and training ones ``train.<key>``;
+    the other overrides (for example the data changes of the ablation) are kept.
+
+    Args:
+        path: ``configs/experiments/<experiment>.yaml``.
+        model: Tuned model (the experiment's only model).
+        model_params: Best model hyperparameters.
+        train_params: Best training hyperparameters (``lr``, ``batch_size``).
+    """
+    content = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    overrides = dict(content.get("overrides") or {})
+    overrides.update({f"model.params.{key}": value for key, value in model_params.items()})
+    overrides.update({f"train.{key}": value for key, value in train_params.items()})
+    content["overrides"] = overrides
+    date = datetime.now(UTC).date().isoformat()
+    header = (
+        f"# Tuned by `trajair tune --model {model} --experiment {content.get('name')}` on "
+        f"{date}:\n# Optuna on validation ADE; the model.params / train overrides are the best "
+        "trial\n# (study: runs/<experiment>/optuna_<model>/study.db).\n"
+    )
+    atomic_write_text(path, header + yaml.safe_dump(content, sort_keys=False))
+
+
+def _save_study_figures(study: optuna.Study, stem: str, figures_dir: Path) -> tuple[Path, ...]:
+    """Save Optuna optimization history and parameter importances to PNG files.
+
+    Args:
+        study: Finished study.
+        stem: File-name stem (``optuna_<model>`` or ``optuna_<model>_<experiment>``).
+        figures_dir: Folder of the figures.
+
+    Returns:
+        The saved files.
+    """
     matplotlib.use("Agg")
     figures_dir.mkdir(parents=True, exist_ok=True)
     saved: list[Path] = []
 
-    history_path = figures_dir / f"optuna_{model}_history.png"
+    history_path = figures_dir / f"{stem}_history.png"
     ax = plot_optimization_history(study)
     fig = ax.get_figure()
     if fig is not None:
@@ -329,7 +429,7 @@ def _save_study_figures(study: optuna.Study, model: str, figures_dir: Path) -> t
     completed = [t for t in study.trials if t.state == optuna.trial.TrialState.COMPLETE]
     if len(completed) >= 2:
         try:
-            importances_path = figures_dir / f"optuna_{model}_importances.png"
+            importances_path = figures_dir / f"{stem}_importances.png"
             ax = plot_param_importances(study)
             fig = ax.get_figure()
             if fig is not None:

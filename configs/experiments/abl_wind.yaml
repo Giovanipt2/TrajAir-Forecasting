@@ -1,0 +1,8 @@
+# Ablation (Phase 4, stage 1): no wind features (8 -> 6 per step).
+# Run by scripts/run_ablations.py; validation only.
+name: abl_wind
+models: [lightgbm, mlp, gru, transformer]
+seeds: [1, 2, 3]            # deterministic models only run seed 1
+test_unlocked: false
+overrides:
+  data.features: [dpos, pos]

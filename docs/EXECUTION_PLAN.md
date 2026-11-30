@@ -533,7 +533,7 @@ All three take `X` (B, 11, F) and return (B, 36), reshaped to (B, 12, 3).
   - FLOPs measurable with `torch.utils.flop_counter.FlopCounterMode` (MLP, Transformer); for the GRU, an analytical count;
   - shuffling the order of the 11 input steps changes the Transformer's output, which proves the position embedding is used.
 
-### [~] 2.3 Hyperparameter search (one Optuna study per network)
+### [x] 2.3 Hyperparameter search (one Optuna study per network)
 
 - **Goal:** a defensible configuration for each network, chosen on validation only.
 - **Do:** `trajair tune --model <mlp|gru|transformer> --trials 20`.
@@ -547,12 +547,12 @@ All three take `X` (B, 11, F) and return (B, 36), reshaped to (B, 12, 3).
 - **Parallelism:** each network's study runs on a different machine.
 - **Done when:** the three YAML files contain tuned values and the study files are committed.
 
-### [~] 2.4 Final training: 3 seeds per network
+### [x] 2.4 Final training: 3 seeds per network
 
 - **Do:** `trajair train --experiment main --models <network> --seeds 1 2 3`, one network per machine.
 - **Done when:** 9 completed runs with validation metrics, and `best.pt` committed.
 
-### [ ] 2.5 Validation comparison and choice of the ablation models
+### [x] 2.5 Validation comparison and choice of the ablation models
 
 - **Do:** `trajair aggregate --experiment main` (validation only). Choose the 1–2 best networks by mean validation ADE. If two are within one standard deviation of each other, take both. Record the choice in Appendix D.
 - **Done when:** the choice is recorded. **Milestone 3 Dec.**
@@ -618,6 +618,15 @@ Run on the models chosen in 2.5, with the same protocol as `main` (same windows,
 | 2 | `abl_noise` | augmentation on, with the 2–3 σ levels from D-noise | noise on the observed positions; Δ recomputed from the noisy positions; target measured from the noisy last position; training only |
 | 3 | `abl_hist` | `data.obs_len: 30` and `60` | needs new caches. **Evaluate every variant (including 11 s) on the common windows valid for 60 s**, aligned by `window_id` |
 | 4 | `abl_neighbor` | `data.neighbor_features: true` (8 → 13 features) | also report the alone / with-traffic split |
+
+**Staged design (decided 30 Nov, Appendix D).** All four models are tied after 2.5, so the ablations are run on LightGBM, MLP, GRU and Transformer, in stages, by `scripts/run_ablations.py` (unattended; resumable; it never runs `main`, never passes `--force`, and stops if any file of the main experiment changes):
+
+0. caches of the screening experiments; the **common validation windows** = ids present in every cache (in practice, the windows valid for 60 s);
+1. **screening**, one factor at a time with the main hyperparameters: `abl_hist30`, `abl_hist60`, `abl_neighbor`, `abl_noise_{1,2,3}` (networks only), `abl_wind`; LightGBM's reference is `abl_ref` (main configuration re-fitted, its main predictions not being kept locally);
+2. **combination** per model of the winning factors (`abl_combo_<model>`, run only when 2+ factors win);
+3. **rich configuration** per network (the combination plus history and neighbour even if they did not win; history at the winning length, else 60 s): with the main hyperparameters (`abl_rich_<model>`), then **re-tuned** with the wide space of Appendix A (`abl_tuned_<model>`: Optuna ≤ 25 trials within a time limit, then 3 seeds). LightGBM is not re-tuned (single-threaded on macOS; about 10 h with 60 s).
+
+A variant **helps** a model when its mean validation ADE on the common windows is at least 0.005 km below the reference and, for networks, the gain exceeds both seed standard deviations; within a family the best helping level wins. Results: `runs/ablations/summary.md` (generated).
 
 - **Done when:** each ablation that was run has aggregated results and one figure (bar chart vs. the main model, mean ± std). **Milestone 5 Dec.**
 
@@ -722,6 +731,14 @@ Timed run-through; demo on the presenting laptop, offline; plan B ready.
 | k-NN | k ∈ {1, 3, 5, 10, 20, 50} × weights {uniform, distance} (grid) |
 | Constant velocity | k ∈ {1, 2, 3, 5} (grid) |
 
+**Wide space (ablation re-tuning only, Phase 4 stage 3; `trajair tune --space wide`).** Longer histories and more input features may need bigger networks, and the main GRU optimum sat on the edge of its space (3 × 256). The main studies keep the spaces above.
+
+| Model | Hyperparameters searched (Optuna, ≤ 25 trials within a time limit) |
+| --- | --- |
+| MLP | layers {2, 3, 4}; width {256, 512, 1024}; dropout [0, 0.4]; learning rate and batch as above |
+| GRU | layers {1, 2, 3}; hidden size {128, 256, 512}; dropout [0, 0.4]; learning rate and batch as above |
+| Transformer | d_model {64, 128, 256}; heads {4, 8}; layers {1, 2, 3, 4, 6}; feed-forward 2× or 4× d_model; dropout [0, 0.4]; learning rate and batch as above |
+
 ## Appendix B: risks and mitigations
 
 | Risk | Mitigation |
@@ -791,4 +808,10 @@ Append-only. Date · decision · why.
 - 2026-11-30 · Classical baselines (1.5): Ridge and k-NN use the 68 standardised flattened features (11 steps × 6 motion/position features + wind at `t`, looked up via `context.feature_index`), tuned on validation grids (`alpha = 316.23`, validation ADE 0.949 km; `k = 20`, distance weights, validation ADE 0.694 km). LightGBM keeps raw values and appends 7 features at `t` (`hypot(dx, dy)`, `sin/cos(atan2(dy, dx))`, `dz`, wrapped turn rate, `hypot(x, y)`, `atan2(-y, -x)`), fitting 36 boosters with `num_boost_round = 1000` and `early_stopping(50)`. On macOS (`darwin`), LightGBM defaults to `n_jobs = 1` in both `fit` and `predict` to prevent a dual-`libomp.dylib` OpenMP segfault when PyTorch is loaded in the same process (`pytest`, CLI, profiling).
 - 2026-11-30 · LightGBM tuning & run (1.5): Optuna 20 trials (`runs/optuna_lightgbm/study.db`), best trial 12 (`num_leaves = 252`, `learning_rate = 0.02128`, `min_child_samples = 19`, `feature_fraction = 0.579`, `lambda_l2 = 0.0420`), completed `main/lightgbm/seed_1` in 296.6 s with validation ADE 0.640 km and FDE 1.298 km.
 - 2026-11-30 · Transformer tuning & runs (2.3 / 2.4) on the M5 Pro (MPS) instead of the CUDA container: the container's run stopped midway and left nothing committed, so the study restarted from scratch. Optuna 20 trials (9 complete, 11 pruned, 9 min), best trial 4 (`d_model = 128`, `num_heads = 4`, `num_layers = 1`, `ff_mult = 2`, `dropout = 0.0954`, `lr = 4.09e-4`, `batch_size = 256`; validation ADE 0.645 km); `main/transformer/seed_{1,2,3}`: validation ADE 0.645 ± 0.001 km, FDE 1.247 ± 0.002 km (156,708 parameters, about 1 min per seed) · the device does not change the protocol; it is recorded in each run's `meta.json`.
-- _(next: ablation model choice; test unlock dates)_
+- 2026-11-30 · Choice of the ablation models (2.5): validation ADE LightGBM 0.640, MLP 0.637 ± 0.003, GRU 0.642 ± 0.006, Transformer 0.645 ± 0.001 km; all four are within about one standard deviation, so all four go to the ablations (LightGBM only for the data ablations) · the rule of 2.5 (take both when within one std) extended to the four tied models; the question is whether sequence models gain from more information.
+- 2026-11-30 · Staged ablations (Phase 4) instead of the full factorial: screening one factor at a time with the main hyperparameters, combination of the winners per model, then a rich configuration (combination + history + neighbour) with main and re-tuned hyperparameters; decision rule fixed before running: gain ≥ 0.005 km of mean validation ADE on the common windows and, for networks, larger than both seed std · the full factorial (2 × 3 × 4 × 2 levels × 4 models × 3 seeds) does not fit; the rich stage tests whether a model tuned for more information can use it (capacity vs information).
+- 2026-11-30 · Re-tuning only for networks whose ablation configuration differs from main, with the wide space of Appendix A (≤ 25 trials, time limit 60 min Transformer / GRU, 15 min MLP); LightGBM is not re-tuned (its 11 s study took about 2 h single-threaded on macOS, about 10 h with 60 s) and has no noise ablation (a training hook of the networks) · keeps the night within about 8 h; a re-tuned LightGBM can run on the Linux container (all threads) if it looks promising.
+- 2026-11-30 · Noise settings `train.noise_xy_km` / `train.noise_z_km` (default 0) added to `TrainConfig`; fields with defaults may be absent from YAML files and saved run configurations, are filled before experiment overrides, and stay out of `config_hash` at their default · main runs keep their hashes (all `skip`), and no model YAML changes.
+- 2026-11-30 · Classical models append the 5 nearest-aircraft columns at `t` when `neighbor_features` is on (as for the wind) · without them `abl_neighbor` would equal main for LightGBM.
+- 2026-11-30 · Tuning an experiment other than `main` (`trajair tune --experiment <name>`) requires a single-model experiment and writes only `runs/<name>/optuna_<model>/`, the `overrides` of `configs/experiments/<name>.yaml` and `report/figures/optuna_<model>_<name>_*.png` · the main studies and model YAML files are never modified by an ablation.
+- _(next: test unlock dates)_
