@@ -569,6 +569,10 @@ def _render_simulation_tab(
             horizontal=True,
             format_func=lambda m: {"2D": "2D Map", "3D": "3D Airspace"}[m],
         )
+        prev_view = st.session_state.get("prev_view_mode")
+        if prev_view is not None and prev_view != view_mode and view_mode == "2D":
+            st.session_state["jump_seq"] = st.session_state.get("jump_seq", 0) + 1
+        st.session_state["prev_view_mode"] = view_mode
 
         if hi:
             st.caption("Key moments")
@@ -597,7 +601,7 @@ def _render_simulation_tab(
     # ---------------------------------------- CENTER: Timeline + Runway-Centred 2D/3D Map
     with center_col:
         if view_mode == "3D":
-            b1, b2, b3, b4, b5 = st.columns([0.85, 0.75, 0.75, 0.85, 4.8])
+            b1, b2, b3, b4, b5 = st.columns([1.05, 0.85, 0.85, 1.05, 4.2])
             cur_val = int(np.clip(st.session_state[f_state], t_min, t_max))
             step_delta: int | None = None
             if b1.button("-10s", width="stretch"):
