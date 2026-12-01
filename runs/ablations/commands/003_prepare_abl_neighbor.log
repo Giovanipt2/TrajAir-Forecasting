@@ -1,0 +1,7 @@
+OK (cached): data/cache/79713b8117755113
+  split     7days1    7days2    7days3    7days4       all
+  train     27,288    12,115    12,402    15,829    67,634
+  val       24,200     9,160    11,763    11,883    57,006
+  test      68,864    28,660    18,836    31,125   147,485
+  ground filter: 10,978 of 551,328 candidate windows dropped (skip 1)
+  validation: seed 38 (39 draw(s)); window share 7days1 15.2%, 7days2 13.2%, 7days3 16.0%, 7days4 13.1%

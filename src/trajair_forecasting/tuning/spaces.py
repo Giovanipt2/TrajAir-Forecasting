@@ -4,6 +4,10 @@ Grid models list every value of each hyperparameter; the grid is their Cartesian
 To add a grid model, add **one entry** to :data:`GRIDS`. Optuna spaces (LightGBM and the
 networks) are defined in :data:`OPTUNA_SPACES` and sampled per trial via
 :func:`sample_optuna_params`.
+
+:data:`OPTUNA_SPACES_WIDE` holds the larger network spaces of the ablation re-tuning
+(Phase 4, stage 3: longer histories and more input features may need bigger models); the
+main study always uses the default spaces.
 """
 
 from collections.abc import Callable
@@ -87,6 +91,38 @@ def _sample_transformer(trial: optuna.Trial) -> tuple[dict[str, Any], dict[str, 
     return params, _sample_network_train_params(trial)
 
 
+def _sample_mlp_wide(trial: optuna.Trial) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Sample a larger MLP (ablation re-tuning, Appendix A "wide")."""
+    params = {
+        "num_layers": trial.suggest_categorical("num_layers", [2, 3, 4]),
+        "hidden_size": trial.suggest_categorical("hidden_size", [256, 512, 1024]),
+        "dropout": trial.suggest_float("dropout", 0.0, 0.4),
+    }
+    return params, _sample_network_train_params(trial)
+
+
+def _sample_gru_wide(trial: optuna.Trial) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Sample a larger GRU (ablation re-tuning, Appendix A "wide")."""
+    params = {
+        "num_layers": trial.suggest_categorical("num_layers", [1, 2, 3]),
+        "hidden_size": trial.suggest_categorical("hidden_size", [128, 256, 512]),
+        "dropout": trial.suggest_float("dropout", 0.0, 0.4),
+    }
+    return params, _sample_network_train_params(trial)
+
+
+def _sample_transformer_wide(trial: optuna.Trial) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Sample a larger Transformer (ablation re-tuning, Appendix A "wide")."""
+    params = {
+        "d_model": trial.suggest_categorical("d_model", [64, 128, 256]),
+        "num_heads": trial.suggest_categorical("num_heads", [4, 8]),
+        "num_layers": trial.suggest_categorical("num_layers", [1, 2, 3, 4, 6]),
+        "ff_mult": trial.suggest_categorical("ff_mult", [2, 4]),
+        "dropout": trial.suggest_float("dropout", 0.0, 0.4),
+    }
+    return params, _sample_network_train_params(trial)
+
+
 OPTUNA_SPACES: dict[str, SpaceSampler] = {
     "lightgbm": _sample_lightgbm,
     "mlp": _sample_mlp,
@@ -95,23 +131,42 @@ OPTUNA_SPACES: dict[str, SpaceSampler] = {
 }
 """Model name -> Optuna sampler function."""
 
+OPTUNA_SPACES_WIDE: dict[str, SpaceSampler] = {
+    "mlp": _sample_mlp_wide,
+    "gru": _sample_gru_wide,
+    "transformer": _sample_transformer_wide,
+}
+"""Model name -> larger Optuna sampler, for the ablation re-tuning (networks only)."""
 
-def sample_optuna_params(model: str, trial: optuna.Trial) -> tuple[dict[str, Any], dict[str, Any]]:
+SPACES: dict[str, dict[str, SpaceSampler]] = {
+    "default": OPTUNA_SPACES,
+    "wide": OPTUNA_SPACES_WIDE,
+}
+"""Space name (``tune --space``) -> samplers."""
+
+
+def sample_optuna_params(
+    model: str, trial: optuna.Trial, space: str = "default"
+) -> tuple[dict[str, Any], dict[str, Any]]:
     """Sample ``(model_params, train_params)`` for ``model`` from an Optuna trial.
 
     Args:
-        model: Model name with an entry in :data:`OPTUNA_SPACES`.
+        model: Model name with an entry in the chosen space.
         trial: Active Optuna trial.
+        space: ``default`` (:data:`OPTUNA_SPACES`) or ``wide`` (:data:`OPTUNA_SPACES_WIDE`).
 
     Returns:
         Tuple ``(model_params, train_params)``.
 
     Raises:
-        KeyError: If ``model`` has no Optuna search space.
+        KeyError: If the space is unknown or has no entry for ``model``.
     """
-    if model not in OPTUNA_SPACES:
-        raise KeyError(f"no Optuna space for '{model}'; Optuna models: {sorted(OPTUNA_SPACES)}")
-    return OPTUNA_SPACES[model](trial)
+    if space not in SPACES:
+        raise KeyError(f"unknown search space '{space}'; available: {sorted(SPACES)}")
+    samplers = SPACES[space]
+    if model not in samplers:
+        raise KeyError(f"no {space} Optuna space for '{model}'; models: {sorted(samplers)}")
+    return samplers[model](trial)
 
 
 def split_optuna_params(best_params: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:

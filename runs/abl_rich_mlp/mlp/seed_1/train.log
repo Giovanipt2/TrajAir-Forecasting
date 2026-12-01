@@ -1,0 +1,2 @@
+2026-12-01T00:10:08+00:00 start mlp seed 1 on mps
+2026-12-01T00:10:20+00:00 stopped by early_stopping after 28 epochs; best epoch 13, validation ADE 0.645 km

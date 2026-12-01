@@ -1,0 +1,2 @@
+2026-11-30T19:28:28+00:00 start transformer seed 3 on mps
+2026-11-30T19:29:46+00:00 stopped by early_stopping after 41 epochs; best epoch 26, validation ADE 0.644 km

@@ -1,0 +1,2 @@
+2026-11-30T20:02:35+00:00 start gru seed 2 on mps
+2026-11-30T20:04:31+00:00 stopped by early_stopping after 28 epochs; best epoch 13, validation ADE 0.660 km

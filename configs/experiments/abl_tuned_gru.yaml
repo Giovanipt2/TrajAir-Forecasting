@@ -1,0 +1,22 @@
+# Tuned by `trajair tune --model gru --experiment abl_tuned_gru` on 2026-11-30:
+# Optuna on validation ADE; the model.params / train overrides are the best trial
+# (study: runs/<experiment>/optuna_<model>/study.db).
+name: abl_tuned_gru
+models:
+- gru
+seeds:
+- 1
+- 2
+- 3
+test_unlocked: false
+overrides:
+  data.features:
+  - dpos
+  - pos
+  data.obs_len: 60
+  data.neighbor_features: true
+  model.params.num_layers: 3
+  model.params.hidden_size: 512
+  model.params.dropout: 0.2727281196413934
+  train.lr: 0.00033965402163917304
+  train.batch_size: 256

@@ -17,13 +17,18 @@ only replace a key that already exists, so typos are caught before anything runs
 what determines the trained model (the ``data``, ``model`` and ``train`` sections) and
 leaves out the seed and the experiment bookkeeping (model list, seeds, test lock), so that
 unlocking the test set or adding a model to an experiment never invalidates existing runs.
+
+Fields added after the main runs (the noise-augmentation settings of :class:`TrainConfig`)
+have defaults: they may be absent from YAML files and saved run configurations, and they
+only enter the hash when they differ from their default (:data:`HASH_OMITTED_DEFAULTS`), so
+the hashes of existing runs do not change.
 """
 
 import copy
 import hashlib
 import types
 from collections.abc import Mapping
-from dataclasses import asdict, dataclass, fields, is_dataclass
+from dataclasses import MISSING, asdict, dataclass, fields, is_dataclass
 from pathlib import Path
 from typing import Any, Union, get_args, get_origin, get_type_hints
 
@@ -51,6 +56,11 @@ MODEL_FILE_KEYS: tuple[str, ...] = ("family", "params", "train", "data")
 
 HASHED_SECTIONS: tuple[str, ...] = ("data", "model", "train")
 """Sections of a :class:`RunConfig` covered by :func:`config_hash`."""
+
+HASH_OMITTED_DEFAULTS: dict[str, dict[str, Any]] = {
+    "train": {"noise_xy_km": 0.0, "noise_z_km": 0.0},
+}
+"""Section -> fields left out of :func:`config_hash` while they keep these default values."""
 
 
 class ConfigError(ValueError):
@@ -181,6 +191,9 @@ class TrainConfig:
         patience: Early-stopping patience on validation ADE, in epochs.
         grad_clip: Maximum gradient norm.
         scheduler: Learning-rate schedule.
+        noise_xy_km: Standard deviation (km) of the Gaussian noise added to each horizontal
+            coordinate of the observed positions during training (noise ablation); 0 = off.
+        noise_z_km: Same for the vertical coordinate; 0 = off.
     """
 
     optimizer: str
@@ -191,6 +204,8 @@ class TrainConfig:
     patience: int
     grad_clip: float
     scheduler: SchedulerConfig
+    noise_xy_km: float = 0.0
+    noise_z_km: float = 0.0
 
     def __post_init__(self) -> None:
         """Check the values.
@@ -206,6 +221,8 @@ class TrainConfig:
             raise ConfigError("lr and grad_clip must be positive")
         if self.weight_decay < 0:
             raise ConfigError(f"weight_decay must be >= 0, got {self.weight_decay}")
+        if self.noise_xy_km < 0 or self.noise_z_km < 0:
+            raise ConfigError("noise_xy_km and noise_z_km must be >= 0")
         for name in ("batch_size", "max_epochs", "patience"):
             if getattr(self, name) < 1:
                 raise ConfigError(f"{name} must be at least 1, got {getattr(self, name)}")
@@ -353,6 +370,9 @@ def load_run_config(
         merged = _with_context(
             str(model_path), _merge_strict, merged, {"data": model_file["data"]}, ""
         )
+    if isinstance(merged["train"], dict):
+        # fields with a default may be overridden even when the model file omits them
+        merged["train"] = {**_field_defaults(TrainConfig), **merged["train"]}
     for key, value in exp.overrides.items():
         if merged["train"] is None and str(key).split(".")[0] == "train":
             raise ConfigError(
@@ -410,6 +430,12 @@ def config_hash(config: RunConfig) -> str:
         section: (asdict(value) if (value := getattr(config, section)) is not None else None)
         for section in HASHED_SECTIONS
     }
+    for section, defaults in HASH_OMITTED_DEFAULTS.items():
+        content = payload.get(section)
+        if isinstance(content, dict):
+            for name, default in defaults.items():
+                if name in content and content[name] == default:
+                    del content[name]
     canonical = yaml.safe_dump(payload, sort_keys=True, allow_unicode=True)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
@@ -575,12 +601,25 @@ def _merge_strict(base: dict[str, Any], override: Mapping[str, Any], where: str)
     return merged
 
 
+def _field_defaults(cls: type) -> dict[str, Any]:
+    """Return the fields of a config dataclass that have a plain default value.
+
+    Args:
+        cls: Config dataclass.
+
+    Returns:
+        Field name -> default value (fields without a default are left out).
+    """
+    return {field.name: field.default for field in fields(cls) if field.default is not MISSING}
+
+
 def _build[T](cls: type[T], raw: Any, where: str) -> T:
     """Build a config dataclass from a parsed mapping, checking keys and value types.
 
     Args:
         cls: Dataclass to build.
-        raw: Parsed YAML value; must be a mapping with exactly the dataclass's fields.
+        raw: Parsed YAML value; must be a mapping with the dataclass's fields (fields that
+            have a default may be absent).
         where: Dotted path of ``raw``, used in error messages.
 
     Returns:
@@ -597,11 +636,15 @@ def _build[T](cls: type[T], raw: Any, where: str) -> T:
     unknown = sorted(str(key) for key in set(raw) - set(names))
     if unknown:
         raise ConfigError(f"{label}: unknown key(s) {unknown}; expected {names}")
-    missing = [name for name in names if name not in raw]
+    defaults = _field_defaults(cls)
+    missing = [name for name in names if name not in raw and name not in defaults]
     if missing:
         raise ConfigError(f"{label}: missing key(s) {missing}")
     hints = get_type_hints(cls)
-    values = {name: _coerce(raw[name], hints[name], _join(where, name)) for name in names}
+    values = {
+        name: _coerce(raw[name], hints[name], _join(where, name)) if name in raw else defaults[name]
+        for name in names
+    }
     try:
         return cls(**values)
     except ConfigError as error:

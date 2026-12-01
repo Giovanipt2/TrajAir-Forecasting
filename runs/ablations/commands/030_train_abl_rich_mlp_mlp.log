@@ -1,0 +1,9 @@
+2026-12-01T00:10:08+00:00 start mlp seed 1 on mps
+2026-12-01T00:10:20+00:00 stopped by early_stopping after 28 epochs; best epoch 13, validation ADE 0.645 km
+completed abl_rich_mlp/mlp/seed_1: validation ADE 0.645 km (10.39 s)
+2026-12-01T00:10:20+00:00 start mlp seed 2 on mps
+2026-12-01T00:10:32+00:00 stopped by early_stopping after 30 epochs; best epoch 15, validation ADE 0.650 km
+completed abl_rich_mlp/mlp/seed_2: validation ADE 0.650 km (10.85 s)
+2026-12-01T00:10:32+00:00 start mlp seed 3 on mps
+2026-12-01T00:10:41+00:00 stopped by early_stopping after 24 epochs; best epoch 9, validation ADE 0.639 km
+completed abl_rich_mlp/mlp/seed_3: validation ADE 0.639 km (8.64 s)

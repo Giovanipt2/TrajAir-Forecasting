@@ -1,0 +1,3 @@
+2026-11-30T20:09:11+00:00 fitting lightgbm on 57,649 windows
+2026-11-30T20:37:03+00:00 validation ADE 0.594 km, FDE 1.150 km
+completed abl_combo_lightgbm/lightgbm/seed_1: validation ADE 0.594 km (1549.476 s)

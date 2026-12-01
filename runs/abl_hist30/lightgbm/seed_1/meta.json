@@ -1,0 +1,42 @@
+{
+  "experiment": "abl_hist30",
+  "model": "lightgbm",
+  "family": "classical",
+  "seed": 1,
+  "config_hash": "a54473d5a78466101784b9ebdae62f9e8df55aedfc1e8f8411aea2daa686bc02",
+  "status": "completed",
+  "created_at": "2026-11-30T19:17:11+00:00",
+  "finished_at": "2026-11-30T19:30:07+00:00",
+  "command": "trajair train --experiment abl_hist30 --models lightgbm",
+  "git_commit": "07817a094a37a7b05dd24d1091f7e5944d54014a",
+  "git_dirty": false,
+  "machine": "Apple M5 Pro (arm64, macOS-27.2.1)",
+  "device": "cpu",
+  "python": "3.12.13",
+  "torch": "2.15.0",
+  "numpy": "2.5.5",
+  "data_fingerprint": "cba80de8241709fe",
+  "n_train": 63640,
+  "n_val": 53250,
+  "features": [
+    "dpos",
+    "pos",
+    "wind"
+  ],
+  "ground_filter": {
+    "rule": "whole_window",
+    "max_speed_mps": 11.0
+  },
+  "n_params": 3170916,
+  "checkpoint_bytes": null,
+  "flops_per_sample": null,
+  "flops_method": null,
+  "epochs_run": 1,
+  "best_epoch": 1,
+  "best_val_ade": 0.6315336853408332,
+  "stopped_by": "fit",
+  "train_time_s": 684.371,
+  "profile": null,
+  "test_evaluated_at": null,
+  "trial_number": null
+}

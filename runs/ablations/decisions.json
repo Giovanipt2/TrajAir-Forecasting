@@ -1,0 +1,402 @@
+{
+  "threshold_km": 0.005,
+  "forced_decisions": "none",
+  "n_common_windows": 47263,
+  "cache_stats": {
+    "main": {
+      "train": 67634,
+      "val": 57006
+    },
+    "abl_hist30": {
+      "train": 63640,
+      "val": 53250
+    },
+    "abl_hist60": {
+      "train": 57649,
+      "val": 47525
+    },
+    "abl_neighbor": {
+      "train": 67634,
+      "val": 57006
+    },
+    "abl_noise_1": {
+      "train": 67634,
+      "val": 57006
+    },
+    "abl_noise_2": {
+      "train": 67634,
+      "val": 57006
+    },
+    "abl_noise_3": {
+      "train": 67634,
+      "val": 57006
+    },
+    "abl_wind": {
+      "train": 67634,
+      "val": 57006
+    }
+  },
+  "models": {
+    "lightgbm": {
+      "reference": "abl_ref",
+      "families": {
+        "hist": {
+          "candidates": [
+            {
+              "experiment": "abl_hist30",
+              "level": "30",
+              "ade_common": 0.6003004125615194,
+              "std": 0.0,
+              "gain_km": 0.004396175932018465,
+              "helps": false
+            },
+            {
+              "experiment": "abl_hist60",
+              "level": "60",
+              "ade_common": 0.5987347222486525,
+              "std": 0.0,
+              "gain_km": 0.005961866244885372,
+              "helps": true
+            }
+          ],
+          "chosen": "abl_hist60"
+        },
+        "neighbor": {
+          "candidates": [
+            {
+              "experiment": "abl_neighbor",
+              "level": "on",
+              "ade_common": 0.5998888697048897,
+              "std": 0.0,
+              "gain_km": 0.004807718788648163,
+              "helps": false
+            }
+          ],
+          "chosen": null
+        },
+        "noise": {
+          "candidates": [],
+          "chosen": null
+        },
+        "wind": {
+          "candidates": [
+            {
+              "experiment": "abl_wind",
+              "level": "removed",
+              "ade_common": 0.5989441532549935,
+              "std": 0.0,
+              "gain_km": 0.005752435238544407,
+              "helps": true
+            }
+          ],
+          "chosen": "abl_wind"
+        }
+      },
+      "winners": [
+        "abl_hist60",
+        "abl_wind"
+      ],
+      "combo": "abl_combo_lightgbm",
+      "combo_overrides": {
+        "data.obs_len": 60,
+        "data.features": [
+          "dpos",
+          "pos"
+        ]
+      }
+    },
+    "mlp": {
+      "reference": "main",
+      "families": {
+        "hist": {
+          "candidates": [
+            {
+              "experiment": "abl_hist30",
+              "level": "30",
+              "ade_common": 0.6083345648216821,
+              "std": 0.0019607880470013175,
+              "gain_km": -0.006192320956327713,
+              "helps": false
+            },
+            {
+              "experiment": "abl_hist60",
+              "level": "60",
+              "ade_common": 0.6209348197082213,
+              "std": 0.0014151359951608768,
+              "gain_km": -0.018792575842866865,
+              "helps": false
+            }
+          ],
+          "chosen": null
+        },
+        "neighbor": {
+          "candidates": [
+            {
+              "experiment": "abl_neighbor",
+              "level": "on",
+              "ade_common": 0.6232200753866302,
+              "std": 0.004255754764164117,
+              "gain_km": -0.021077831521275736,
+              "helps": false
+            }
+          ],
+          "chosen": null
+        },
+        "noise": {
+          "candidates": [
+            {
+              "experiment": "abl_noise_1",
+              "level": "1",
+              "ade_common": 0.6011160076274544,
+              "std": 0.0014838397814325214,
+              "gain_km": 0.0010262362378999912,
+              "helps": false
+            },
+            {
+              "experiment": "abl_noise_2",
+              "level": "2",
+              "ade_common": 0.601218397020666,
+              "std": 0.0004281812290486546,
+              "gain_km": 0.0009238468446883807,
+              "helps": false
+            },
+            {
+              "experiment": "abl_noise_3",
+              "level": "3",
+              "ade_common": 0.6033704445988123,
+              "std": 0.001078106641301668,
+              "gain_km": -0.0012282007334578626,
+              "helps": false
+            }
+          ],
+          "chosen": null
+        },
+        "wind": {
+          "candidates": [
+            {
+              "experiment": "abl_wind",
+              "level": "removed",
+              "ade_common": 0.5982824855681671,
+              "std": 0.0005203864210536683,
+              "gain_km": 0.0038597582971873212,
+              "helps": false
+            }
+          ],
+          "chosen": null
+        }
+      },
+      "winners": [],
+      "combo": "main",
+      "combo_overrides": {},
+      "rich_overrides": {
+        "data.obs_len": 60,
+        "data.neighbor_features": true
+      },
+      "rich": "abl_rich_mlp",
+      "tuned": "abl_tuned_mlp"
+    },
+    "gru": {
+      "reference": "main",
+      "families": {
+        "hist": {
+          "candidates": [
+            {
+              "experiment": "abl_hist30",
+              "level": "30",
+              "ade_common": 0.6085077318495908,
+              "std": 0.005012289113280284,
+              "gain_km": 0.002856024497279619,
+              "helps": false
+            },
+            {
+              "experiment": "abl_hist60",
+              "level": "60",
+              "ade_common": 0.6157553490530792,
+              "std": 0.009764273083166542,
+              "gain_km": -0.004391592706208702,
+              "helps": false
+            }
+          ],
+          "chosen": null
+        },
+        "neighbor": {
+          "candidates": [
+            {
+              "experiment": "abl_neighbor",
+              "level": "on",
+              "ade_common": 0.6207040839284165,
+              "std": 0.004942662504490299,
+              "gain_km": -0.009340327581546015,
+              "helps": false
+            }
+          ],
+          "chosen": null
+        },
+        "noise": {
+          "candidates": [
+            {
+              "experiment": "abl_noise_1",
+              "level": "1",
+              "ade_common": 0.6087626845527248,
+              "std": 0.003390385442429675,
+              "gain_km": 0.002601071794145704,
+              "helps": false
+            },
+            {
+              "experiment": "abl_noise_2",
+              "level": "2",
+              "ade_common": 0.6110131102959743,
+              "std": 0.0022252401137802264,
+              "gain_km": 0.00035064605089618617,
+              "helps": false
+            },
+            {
+              "experiment": "abl_noise_3",
+              "level": "3",
+              "ade_common": 0.6136358647077756,
+              "std": 0.0020561171740014353,
+              "gain_km": -0.0022721083609051895,
+              "helps": false
+            }
+          ],
+          "chosen": null
+        },
+        "wind": {
+          "candidates": [
+            {
+              "experiment": "abl_wind",
+              "level": "removed",
+              "ade_common": 0.5921904120243466,
+              "std": 0.002880018930998554,
+              "gain_km": 0.019173344322523822,
+              "helps": true
+            }
+          ],
+          "chosen": "abl_wind"
+        }
+      },
+      "winners": [
+        "abl_wind"
+      ],
+      "combo": "abl_wind",
+      "combo_overrides": {
+        "data.features": [
+          "dpos",
+          "pos"
+        ]
+      },
+      "rich_overrides": {
+        "data.features": [
+          "dpos",
+          "pos"
+        ],
+        "data.obs_len": 60,
+        "data.neighbor_features": true
+      },
+      "rich": "abl_rich_gru",
+      "tuned": "abl_tuned_gru"
+    },
+    "transformer": {
+      "reference": "main",
+      "families": {
+        "hist": {
+          "candidates": [
+            {
+              "experiment": "abl_hist30",
+              "level": "30",
+              "ade_common": 0.6118153552360598,
+              "std": 0.003816967428682105,
+              "gain_km": -5.4167708447350194e-05,
+              "helps": false
+            },
+            {
+              "experiment": "abl_hist60",
+              "level": "60",
+              "ade_common": 0.6136435739741182,
+              "std": 0.005940670332387876,
+              "gain_km": -0.001882386446505735,
+              "helps": false
+            }
+          ],
+          "chosen": null
+        },
+        "neighbor": {
+          "candidates": [
+            {
+              "experiment": "abl_neighbor",
+              "level": "on",
+              "ade_common": 0.6283226813088586,
+              "std": 0.0008880732818191429,
+              "gain_km": -0.01656149378124616,
+              "helps": false
+            }
+          ],
+          "chosen": null
+        },
+        "noise": {
+          "candidates": [
+            {
+              "experiment": "abl_noise_1",
+              "level": "1",
+              "ade_common": 0.609176564463315,
+              "std": 0.003339789580132089,
+              "gain_km": 0.002584623064297409,
+              "helps": false
+            },
+            {
+              "experiment": "abl_noise_2",
+              "level": "2",
+              "ade_common": 0.6113208529471921,
+              "std": 0.004615517482580698,
+              "gain_km": 0.0004403345804203651,
+              "helps": false
+            },
+            {
+              "experiment": "abl_noise_3",
+              "level": "3",
+              "ade_common": 0.6140020199122845,
+              "std": 0.0033122083180432637,
+              "gain_km": -0.002240832384672098,
+              "helps": false
+            }
+          ],
+          "chosen": null
+        },
+        "wind": {
+          "candidates": [
+            {
+              "experiment": "abl_wind",
+              "level": "removed",
+              "ade_common": 0.603303106237012,
+              "std": 0.0025012762114494233,
+              "gain_km": 0.008458081290600439,
+              "helps": true
+            }
+          ],
+          "chosen": "abl_wind"
+        }
+      },
+      "winners": [
+        "abl_wind"
+      ],
+      "combo": "abl_wind",
+      "combo_overrides": {
+        "data.features": [
+          "dpos",
+          "pos"
+        ]
+      },
+      "rich_overrides": {
+        "data.features": [
+          "dpos",
+          "pos"
+        ],
+        "data.obs_len": 60,
+        "data.neighbor_features": true
+      },
+      "rich": "abl_rich_transformer",
+      "tuned": "abl_tuned_transformer"
+    }
+  },
+  "failures": []
+}

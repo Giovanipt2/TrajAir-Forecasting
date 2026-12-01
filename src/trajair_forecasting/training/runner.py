@@ -24,6 +24,7 @@ from trajair_forecasting.models.base import ModelContext
 from trajair_forecasting.registry.checkpoint import best_checkpoint_path
 from trajair_forecasting.registry.run import DEFAULT_RUNS_ROOT, RunRecord, load_run, run_dir_for
 from trajair_forecasting.registry.state import RunAction
+from trajair_forecasting.training.augment import augment_for
 from trajair_forecasting.utils.seed import set_seed
 
 
@@ -146,10 +147,10 @@ def train_network(
     cache_dir, _ = prepare_data(config.data, data_root, cache_root or Path(data_root) / "cache")
     train, val = load_window_set(cache_dir, "train"), load_window_set(cache_dir, "val")
     set_seed(config.seed)
-    model = build_model(
-        config.model.name, config.model.params, ModelContext.from_cache(cache_dir, config.data)
-    )
+    context = ModelContext.from_cache(cache_dir, config.data)
+    model = build_model(config.model.name, config.model.params, context)
     model.device = device
+    model.augment = augment_for(config.train, context.feature_names)
     if action == "start":
         record = RunRecord(
             config.experiment.name,

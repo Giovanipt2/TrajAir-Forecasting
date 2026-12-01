@@ -1,0 +1,42 @@
+{
+  "experiment": "abl_rich_mlp",
+  "model": "mlp",
+  "family": "deep",
+  "seed": 1,
+  "config_hash": "7c78634f3e891c9db9a37ee27cb4b143e8c93c7869096019d6b03e3296f82ba2",
+  "status": "completed",
+  "created_at": "2026-12-01T00:10:08+00:00",
+  "finished_at": "2026-12-01T00:10:20+00:00",
+  "command": "trajair train --experiment abl_rich_mlp --models mlp",
+  "git_commit": "07817a094a37a7b05dd24d1091f7e5944d54014a",
+  "git_dirty": false,
+  "machine": "Apple M5 Pro (arm64, macOS-27.2.1)",
+  "device": "mps",
+  "python": "3.12.13",
+  "torch": "2.15.0",
+  "numpy": "2.5.5",
+  "data_fingerprint": "e484ede7b9be162c",
+  "n_train": 57649,
+  "n_val": 47525,
+  "features": [
+    "dpos",
+    "pos",
+    "wind"
+  ],
+  "ground_filter": {
+    "rule": "whole_window",
+    "max_speed_mps": 11.0
+  },
+  "n_params": 943652,
+  "checkpoint_bytes": 3777805,
+  "flops_per_sample": 1884160,
+  "flops_method": "flop_counter",
+  "epochs_run": 28,
+  "best_epoch": 13,
+  "best_val_ade": 0.6446117510671955,
+  "stopped_by": "early_stopping",
+  "train_time_s": 10.39,
+  "profile": null,
+  "test_evaluated_at": null,
+  "trial_number": null
+}

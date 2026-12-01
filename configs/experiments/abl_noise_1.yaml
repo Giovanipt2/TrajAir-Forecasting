@@ -1,0 +1,10 @@
+# Ablation (Phase 4, stage 1): position noise during training, level 1 = 0.5x the
+# measured jitter (EDA_FINDINGS D-noise: 1.7 m per horizontal axis, 1.0 m vertical).
+# Run by scripts/run_ablations.py; validation only.
+name: abl_noise_1
+models: [mlp, gru, transformer]
+seeds: [1, 2, 3]            # deterministic models only run seed 1
+test_unlocked: false
+overrides:
+  train.noise_xy_km: 0.0017
+  train.noise_z_km: 0.0010

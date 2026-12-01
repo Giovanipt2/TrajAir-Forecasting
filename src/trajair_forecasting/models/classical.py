@@ -24,6 +24,7 @@ import numpy as np
 from sklearn.linear_model import Ridge as SklearnRidge
 from sklearn.neighbors import KNeighborsRegressor
 
+from trajair_forecasting.data.features import NEIGHBOR_COLUMNS
 from trajair_forecasting.data.windows import WindowSet
 from trajair_forecasting.models.base import Forecaster, ModelContext
 
@@ -48,24 +49,24 @@ def flatten_features(X: np.ndarray, context: ModelContext) -> np.ndarray:
 
     Takes the motion/position features at every observed step and appends the wind at
     ``t`` once (68 features in the main protocol). Wind columns are included whenever
-    present in ``context.feature_names``.
+    present in ``context.feature_names``; so are the nearest-aircraft columns
+    (``nb_dx, nb_dy, nb_dz, nb_dist, nb_present`` at ``t``, neighbour ablation).
 
     Args:
         X: Input windows ``(N, obs_len, F)``.
         context: Data context providing feature indices.
 
     Returns:
-        Flattened float32 array of shape ``(N, 6 * obs_len [+ 2])``.
+        Flattened float32 array of shape ``(N, 6 * obs_len [+ 2] [+ 5])``.
     """
     step_cols = context.feature_index(STEP_FEATURES)
-    wind_present = [name for name in WIND_FEATURES if name in context.feature_names]
+    at_t = [name for name in (*WIND_FEATURES, *NEIGHBOR_COLUMNS) if name in context.feature_names]
     n = X.shape[0]
     step_part = X[:, :, step_cols].reshape(n, -1)
-    if not wind_present:
+    if not at_t:
         return np.ascontiguousarray(step_part, dtype=np.float32)
-    wind_cols = context.feature_index(wind_present)
-    wind_part = X[:, -1, wind_cols]
-    return np.concatenate([step_part, wind_part], axis=1).astype(np.float32)
+    at_t_part = X[:, -1, context.feature_index(at_t)]
+    return np.concatenate([step_part, at_t_part], axis=1).astype(np.float32)
 
 
 def lightgbm_features(X: np.ndarray, context: ModelContext) -> np.ndarray:

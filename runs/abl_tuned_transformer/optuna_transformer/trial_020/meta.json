@@ -1,0 +1,41 @@
+{
+  "experiment": "abl_tuned_transformer",
+  "model": "transformer",
+  "family": "deep",
+  "seed": 0,
+  "config_hash": "6c6c993e14571ae2c3a293432352bc534589f5fe1201112b5b418f7873fd8111",
+  "status": "completed",
+  "created_at": "2026-11-30T21:53:50+00:00",
+  "finished_at": "2026-11-30T21:54:12+00:00",
+  "command": "trajair tune --model transformer --experiment abl_tuned_transformer --space wide --trials 25 --timeout-min 60.00",
+  "git_commit": "07817a094a37a7b05dd24d1091f7e5944d54014a",
+  "git_dirty": false,
+  "machine": "Apple M5 Pro (arm64, macOS-27.2.1)",
+  "device": "mps",
+  "python": "3.12.13",
+  "torch": "2.15.0",
+  "numpy": "2.5.5",
+  "data_fingerprint": "6b8ba46b10cecbf3",
+  "n_train": 57649,
+  "n_val": 47525,
+  "features": [
+    "dpos",
+    "pos"
+  ],
+  "ground_filter": {
+    "rule": "whole_window",
+    "max_speed_mps": 11.0
+  },
+  "n_params": 163364,
+  "checkpoint_bytes": null,
+  "flops_per_sample": null,
+  "flops_method": null,
+  "epochs_run": 6,
+  "best_epoch": 3,
+  "best_val_ade": 0.6834239287553079,
+  "stopped_by": "pruned",
+  "train_time_s": 21.81,
+  "profile": null,
+  "test_evaluated_at": null,
+  "trial_number": 20
+}

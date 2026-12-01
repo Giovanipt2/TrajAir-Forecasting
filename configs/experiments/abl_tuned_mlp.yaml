@@ -1,0 +1,19 @@
+# Tuned by `trajair tune --model mlp --experiment abl_tuned_mlp` on 2026-12-01:
+# Optuna on validation ADE; the model.params / train overrides are the best trial
+# (study: runs/<experiment>/optuna_<model>/study.db).
+name: abl_tuned_mlp
+models:
+- mlp
+seeds:
+- 1
+- 2
+- 3
+test_unlocked: false
+overrides:
+  data.obs_len: 60
+  data.neighbor_features: true
+  model.params.num_layers: 4
+  model.params.hidden_size: 512
+  model.params.dropout: 0.3330479382191752
+  train.lr: 0.001410690937355148
+  train.batch_size: 256
