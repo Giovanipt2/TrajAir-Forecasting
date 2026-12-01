@@ -8,7 +8,12 @@
 # - Members are fixed before looking at any ensemble result: the one-run variants (`_s1`) use
 #   seed 1, never the best seed on validation, so nothing is selected on validation.
 # - Three member sets (deep learning; + LightGBM; + k-NN) x two member choices (seed 1; the
-#   three seeds) = six ensembles.
+#   three seeds) = six ensembles of `main` runs.
+# - `ens_nowind_dl_lgbm_s123` is the same composition as `ens_dl_lgbm_s123`, with the runs of
+#   `abl_wind` (the same models without the wind features): it combines the two findings of
+#   2.6 and Phase 4, with no new training or tuning.
+# - `experiment` is the members' default experiment; an ensemble of another experiment's
+#   runs is written `{experiment: <name>, members: {model: [seeds]}}`.
 experiment: main
 ensembles:
   ens_dl_s1:
@@ -41,3 +46,10 @@ ensembles:
     transformer: [1, 2, 3]
     lightgbm: [1]
     knn: [1]
+  ens_nowind_dl_lgbm_s123:
+    experiment: abl_wind
+    members:
+      mlp: [1, 2, 3]
+      gru: [1, 2, 3]
+      transformer: [1, 2, 3]
+      lightgbm: [1]

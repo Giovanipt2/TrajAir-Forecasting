@@ -44,8 +44,12 @@ def test_weights_are_equal_per_model_then_per_seed() -> None:
     assert [w for _, _, w in weighted] == pytest.approx([1 / 6, 1 / 6, 1 / 6, 1 / 2])
 
 
-def test_repository_definitions_hold_the_six_ensembles() -> None:
-    """configs/ensembles.yaml: 3 member sets x (seed 1, 3 seeds), main runs, weights sum to 1."""
+def test_repository_definitions_hold_the_seven_ensembles() -> None:
+    """configs/ensembles.yaml: six ensembles of main runs and the wind-free mirror.
+
+    The six are 3 member sets x (seed 1, 3 seeds); ``ens_nowind_dl_lgbm_s123`` has the members
+    of ``ens_dl_lgbm_s123`` taken from ``abl_wind``; the weights of each sum to 1.
+    """
     specs = load_ensemble_specs(REPO_CONFIG_DIR / "ensembles.yaml")
 
     assert [s.name for s in specs] == [
@@ -55,9 +59,13 @@ def test_repository_definitions_hold_the_six_ensembles() -> None:
         "ens_dl_lgbm_s123",
         "ens_dl_lgbm_knn_s1",
         "ens_dl_lgbm_knn_s123",
+        "ens_nowind_dl_lgbm_s123",
     ]
+    by_name = {s.name: s for s in specs}
+    nowind, mirror = by_name["ens_nowind_dl_lgbm_s123"], by_name["ens_dl_lgbm_s123"]
+    assert nowind.experiment == "abl_wind" and nowind.members == mirror.members
     for spec in specs:
-        assert spec.experiment == "main"
+        assert spec.experiment == ("abl_wind" if spec is nowind else "main")
         assert sum(w for _, _, w in spec.weighted_runs()) == pytest.approx(1.0)
         seeds = {model: s for model, s in spec.members}
         expected = (1,) if spec.name.endswith("_s1") else (1, 2, 3)
@@ -75,6 +83,8 @@ def test_repository_definitions_hold_the_six_ensembles() -> None:
         "experiment: main\nensembles: {e: {mlp: [true, 2]}}\n",
         "experiment: main\nensembles: {e: {mlp: [1]}}\n",
         "experiment: ''\nensembles: {e: {mlp: [1, 2]}}\n",
+        "experiment: main\nensembles: {e: {experiment: '', members: {mlp: [1, 2]}}}\n",
+        "experiment: main\nensembles: {e: {experiment: abl_wind, members: {}}}\n",
     ],
 )
 def test_malformed_definitions_are_refused(tmp_path: Path, content: str) -> None:
@@ -258,5 +268,22 @@ def test_cli_dry_run_writes_nothing(workdir: Path, capsys: pytest.CaptureFixture
     assert cli.main(["ensemble", "--dry-run"]) == 0
 
     out = capsys.readouterr().out
-    assert out.count("missing") == 6 and "main/knn/seed_1" in out
+    assert out.count("missing") == 7 and "main/knn/seed_1" in out
+    assert "abl_wind/lightgbm/seed_1" in out
     assert not (workdir / "runs").exists()
+
+
+def test_an_ensemble_can_name_its_own_experiment(tmp_path: Path) -> None:
+    """``{experiment, members}`` overrides the file's default experiment for one ensemble."""
+    path = tmp_path / "ensembles.yaml"
+    path.write_text(
+        "experiment: main\n"
+        "ensembles:\n"
+        "  a: {mlp: [1, 2]}\n"
+        "  b: {experiment: abl_wind, members: {mlp: [1], gru: [1]}}\n"
+    )
+
+    a, b = load_ensemble_specs(path)
+
+    assert (a.experiment, a.members) == ("main", (("mlp", (1, 2)),))
+    assert (b.experiment, b.members) == ("abl_wind", (("mlp", (1,)), ("gru", (1,))))

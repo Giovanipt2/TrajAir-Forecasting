@@ -1,0 +1,65 @@
+{
+  "name": "ens_nowind_dl_lgbm_s123",
+  "experiment": "abl_wind",
+  "weighting": "equal per model; the seeds of a model are averaged first",
+  "members": [
+    {
+      "run": "abl_wind/mlp/seed_1",
+      "weight": 0.08333333333333333,
+      "config_hash": "a88005ced6bff942df2c16b62ecb8a06c01aee5415ef69b8027981022c646116"
+    },
+    {
+      "run": "abl_wind/mlp/seed_2",
+      "weight": 0.08333333333333333,
+      "config_hash": "a88005ced6bff942df2c16b62ecb8a06c01aee5415ef69b8027981022c646116"
+    },
+    {
+      "run": "abl_wind/mlp/seed_3",
+      "weight": 0.08333333333333333,
+      "config_hash": "a88005ced6bff942df2c16b62ecb8a06c01aee5415ef69b8027981022c646116"
+    },
+    {
+      "run": "abl_wind/gru/seed_1",
+      "weight": 0.08333333333333333,
+      "config_hash": "d310ff2d2768662746bf5158dbde7fa3eaa47330c339975c22dc6129a439c29e"
+    },
+    {
+      "run": "abl_wind/gru/seed_2",
+      "weight": 0.08333333333333333,
+      "config_hash": "d310ff2d2768662746bf5158dbde7fa3eaa47330c339975c22dc6129a439c29e"
+    },
+    {
+      "run": "abl_wind/gru/seed_3",
+      "weight": 0.08333333333333333,
+      "config_hash": "d310ff2d2768662746bf5158dbde7fa3eaa47330c339975c22dc6129a439c29e"
+    },
+    {
+      "run": "abl_wind/transformer/seed_1",
+      "weight": 0.08333333333333333,
+      "config_hash": "c8068631260d0417a07fd1de828c2cd2c55361a37e40efd83dbb81e7a33d8246"
+    },
+    {
+      "run": "abl_wind/transformer/seed_2",
+      "weight": 0.08333333333333333,
+      "config_hash": "c8068631260d0417a07fd1de828c2cd2c55361a37e40efd83dbb81e7a33d8246"
+    },
+    {
+      "run": "abl_wind/transformer/seed_3",
+      "weight": 0.08333333333333333,
+      "config_hash": "c8068631260d0417a07fd1de828c2cd2c55361a37e40efd83dbb81e7a33d8246"
+    },
+    {
+      "run": "abl_wind/lightgbm/seed_1",
+      "weight": 0.25,
+      "config_hash": "3f85914d205ca542d2c5ca665485c05b580e7418e49b724a30b96103eeada315"
+    }
+  ],
+  "n_members": 10,
+  "data_fingerprint": "355b1988e40e80a8",
+  "n_params": 10004016,
+  "train_time_s": 1220.271,
+  "created_at": "2026-12-01T20:00:46+00:00",
+  "test_evaluated_at": "2026-12-01T20:00:49+00:00",
+  "git_commit": "0c6fe56621521f97699925ab1d5c1ec94be657bd",
+  "git_dirty": false
+}
