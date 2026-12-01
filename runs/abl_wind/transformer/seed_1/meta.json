@@ -35,7 +35,31 @@
   "best_val_ade": 0.6427474913172363,
   "stopped_by": "early_stopping",
   "train_time_s": 94.22,
-  "profile": null,
+  "profile": {
+    "reference_machine": "Apple M5 Pro (arm64, macOS-27.2.1)",
+    "profiled_at": "2026-12-01T20:23:02+00:00",
+    "torch": "2.15.0",
+    "cpu_threads": 6,
+    "model_threads": null,
+    "warmup_calls": 20,
+    "timed_calls": {
+      "1": 200,
+      "1024": 50
+    },
+    "statistic": "median",
+    "latency_ms": {
+      "cpu": {
+        "batch_1_ms": 0.2387,
+        "batch_1024_ms": 8.2978,
+        "per_sample_1024_ms": 0.008103
+      },
+      "mps": {
+        "batch_1_ms": 0.88,
+        "batch_1024_ms": 2.3713,
+        "per_sample_1024_ms": 0.002316
+      }
+    }
+  },
   "test_evaluated_at": "2026-12-01T18:07:34+00:00",
   "trial_number": null
 }

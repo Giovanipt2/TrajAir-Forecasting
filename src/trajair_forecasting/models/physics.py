@@ -84,6 +84,18 @@ class ConstantVelocity(Forecaster):
         seconds = self.context.pred_step * np.arange(1, self.context.n_points + 1)
         return (seconds[None, :, None] * velocity[:, None, :]).astype(np.float32)
 
+    def flops_per_sample(self) -> tuple[int | None, str]:
+        """Count the operations of one prediction analytically.
+
+        The mean of the last ``k`` displacements costs ``k`` operations per coordinate
+        (``k - 1`` additions and one division); each of the ``T`` predicted points is one
+        multiplication per coordinate.
+
+        Returns:
+            ``(3 k + 3 T, "analytical")``, 45 for ``k = 3`` and ``T = 12``.
+        """
+        return 3 * self.k + 3 * self.context.n_points, "analytical"
+
     def save(self, run_dir: Path) -> None:
         """Write ``model.json`` with ``k``.
 

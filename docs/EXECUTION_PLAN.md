@@ -202,7 +202,11 @@ runs/main/gru/seed_1/
 - **data:** `data_fingerprint`, `n_train`, `n_val`, feature list, filter rule;
 - **model card:** `n_params`, `checkpoint_bytes`, `flops_per_sample`, `flops_method` (`null` for k-NN and LightGBM);
 - **training:** `epochs_run`, `best_epoch`, `best_val_ade`, `stopped_by` (`early_stopping` / `max_epochs` / `fit`), `train_time_s`;
-- **profile** (added by `trajair profile`): `reference_machine`, latency in ms for CPU and MPS at batch 1, and per sample at batch 1024;
+- **profile** (added by `trajair profile`):
+  - `reference_machine`, `profiled_at`, `torch`;
+  - `cpu_threads` (PyTorch) and `model_threads` (the model's own `n_jobs`, if any);
+  - `warmup_calls`, `timed_calls`, `statistic` (median);
+  - `latency_ms` per device (`cpu`, plus `mps` for networks): `batch_1_ms`, `batch_1024_ms`, `per_sample_1024_ms`;
 - **test:** `test_evaluated_at`.
 
 **`history.csv` columns (networks):** `epoch, lr, train_loss, val_loss, train_ade, train_fde, val_ade, val_fde, val_ade_horiz, val_err_z, grad_norm, epoch_time_s, is_best`. Notes:
@@ -587,18 +591,20 @@ Added on 1 Dec, after the ablations (Appendix D): the models are limited by the 
   - then `trajair ensemble --split test`: the ensembles of 2.6, built from the members' test predictions.
 - **Done when:** every run of `main` and every ensemble has `eval/test/metrics.json`, and `predictions/test.parquet` exists locally.
 
-### [ ] 3.2 Profiling (reference M5 only)
+### [x] 3.2 Profiling (reference M5 only)
 
-- **Do:** `trajair profile --experiment main`.
+- **Do:** `trajair profile --experiment main`, then `--experiment abl_wind` (its runs are the members of `ens_nowind_dl_lgbm_s123`).
   - Latency of `predict` at batch 1 and batch 1,024, on CPU and on MPS (classical models on CPU only).
+    - The call is end to end: raw windows (NumPy) in, offsets out, including the standardisation and the copies to and from the device. It is what a user of the model pays, and the same call for every model.
+    - Inputs: the first validation windows.
   - 20 warm-up calls, then the median of 200 calls (batch 1) or 50 calls (batch 1,024).
   - FLOPs per sample:
-    - counter for MLP and Transformer;
-    - analytical for GRU, Ridge (2 × 68 × 36) and constant velocity;
+    - PyTorch's counter for the three networks (stored at training time; Appendix D, 30 Nov);
+    - analytical for Ridge (2 × 68 × 36 = 4,896, one multiplication and one addition per coefficient) and constant velocity (3k + 3T = 45);
     - `null` for k-NN and LightGBM, which are compared by latency.
   - Training time comes from `meta.json`.
   - Ensembles (2.6) are not measured: their cost is the sum of their members' (parameters, FLOPs, latency with the members run one after another, training time).
-- **Done when:** every `meta.json` of `main` has its `profile` block.
+- **Done when:** every `meta.json` of `main` and `abl_wind` has its `profile` block (runs already profiled are skipped unless `--force`).
 
 ### [ ] 3.3 Aggregation and tables
 
@@ -910,4 +916,39 @@ Append-only. Date · decision · why.
   | Test | 0.638 / 1.285 | 0.646 / 1.297 |
 
   Without wind the members are better (mean ADE 0.636 vs. 0.641 on validation), but their diversity falls by about a fifth (0.080 → 0.067 km² on validation, 0.087 → 0.069 on test). The two gains largely overlap: both remove variance. The two ensembles tie on validation; whether the test gap is real is for 3.5.
-- _(next: profiling, aggregation, figures and intervals, 3.2–3.5)_
+- 2026-12-01 · Profiling protocol (3.2):
+  - **What is timed:** the latency is the end-to-end `predict` call (NumPy windows in, offsets out), including the standardisation and the copies to and from the device;
+  - **Inputs:** the first validation windows;
+  - **Statistic:** median after 20 warm-up calls;
+  - **FLOPs:** Ridge 2 × F × 36 and constant velocity 3k + 3T, counted analytically; k-NN and LightGBM `null` (`not_applicable`);
+  - **Experiments:** `abl_wind` is profiled too.
+
+  Why:
+  - the same call for every model, and what a user of the model pays;
+  - the analytical counts follow the convention of PyTorch's counter (matrix products only, no standardisation);
+  - `abl_wind` holds the members of `ens_nowind_dl_lgbm_s123`, whose cost is the sum of its members'.
+- 2026-12-01 · Profiling limits to state in the report (3.2):
+  - **Threads.**
+    - PyTorch uses its default 6 CPU threads, and k-NN all cores (scikit-learn).
+    - LightGBM uses **one** thread on macOS: the OpenMP clash with PyTorch (3.1). Its batch-1,024 latency is therefore pessimistic.
+    - These settings are recorded in each `profile` block (`cpu_threads`, `model_threads`).
+  - **Conditions.** The measurement ran on an otherwise idle machine. The spread between seeds of the same architecture is small (at most about 10% at batch 1), and tables use the median over the seeds.
+
+  Why: the conditions of the measurement are part of the result.
+- 2026-12-01 · Profiling results (3.2), M5 Pro, median over seeds; latency at batch 1 (ms) and per window at batch 1,024 (µs):
+
+  | Model | Parameters | FLOPs per sample | CPU batch 1 (ms) | CPU per window at 1,024 (µs) | MPS batch 1 (ms) | MPS per window at 1,024 (µs) |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | Constant velocity | 0 | 45 | 0.004 | 0.04 | — | — |
+  | Ridge | 2,484 | 4,896 | 0.032 | 0.21 | — | — |
+  | k-NN | 0 | — | 1.37 | 27.4 | — | — |
+  | LightGBM | 2.9 M | — | 2.51 | 1,000 | — | — |
+  | MLP | 589 k | 1.18 M | 0.071 | 1.20 | 0.57 | 0.96 |
+  | GRU | 1.26 M | 26.1 M | 0.370 | 35.5 | 1.58 | 9.0 |
+  | Transformer | 157 k | 3.28 M | 0.250 | 8.2 | 0.87 | 2.35 |
+
+  - The `abl_wind` runs cost the same within noise, except LightGBM (4.0 M parameters; 3.91 ms and 1,435 µs), which grew more trees without wind.
+  - For one window, the CPU beats the MPS for every network: the copies to and from the device dominate.
+  - The MPS only pays off for batches.
+  - Every model answers one aircraft in under 4 ms, far below the 1 s between two ADS-B positions.
+- _(next: aggregation, figures and intervals, 3.3–3.5)_

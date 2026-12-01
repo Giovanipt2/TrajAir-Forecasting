@@ -111,9 +111,7 @@ def evaluate_run(
 ) -> dict[str, Any]:
     """Evaluate a completed run on a split and write its predictions and metrics.
 
-    The model is rebuilt from the run's configuration and restored with ``load`` (which, for
-    networks, loads ``best.pt``); a classical run without ``model.joblib`` is refitted first
-    (:func:`refit_classical`).
+    The model is rebuilt and restored by :func:`restore_model`.
 
     Args:
         record: The run (from ``load_run``).
@@ -123,6 +121,37 @@ def evaluate_run(
 
     Returns:
         The metrics written to ``eval/<split>/metrics.json``.
+
+    Raises:
+        ValueError: If the cache does not match the data the run was trained on, or a
+            refit does not reproduce the run.
+    """
+    model, cache_dir = restore_model(record, data_root, cache_root)
+    checkpoint = "best" if record.config.model.family == "deep" else "fitted"
+    metrics, table = evaluate_model(model, load_window_set(cache_dir, split), split, checkpoint)
+    record.write_predictions(split, table)
+    record.write_metrics(split, metrics)
+    return metrics
+
+
+def restore_model(
+    record: RunRecord,
+    data_root: Path = DEFAULT_DATA_ROOT,
+    cache_root: Path | None = None,
+) -> tuple[Forecaster, Path]:
+    """Rebuild a completed run's model in its fitted state.
+
+    The model is built from the run's configuration and restored with ``load`` (for
+    networks, ``best.pt``); a classical run without ``model.joblib`` is refitted first
+    (:func:`refit_classical`).
+
+    Args:
+        record: The run (from ``load_run``).
+        data_root: Folder that contains the week folders.
+        cache_root: Root of the caches (default: ``<data_root>/cache``).
+
+    Returns:
+        The fitted model and the cache folder of the run's data.
 
     Raises:
         ValueError: If the cache does not match the data the run was trained on, or a
@@ -143,11 +172,7 @@ def evaluate_run(
         refit_classical(model, record, cache_dir)
     else:
         model.load(record.run_dir)
-    checkpoint = "best" if config.model.family == "deep" else "fitted"
-    metrics, table = evaluate_model(model, load_window_set(cache_dir, split), split, checkpoint)
-    record.write_predictions(split, table)
-    record.write_metrics(split, metrics)
-    return metrics
+    return model, cache_dir
 
 
 def refit_classical(model: Forecaster, record: RunRecord, cache_dir: Path) -> None:
