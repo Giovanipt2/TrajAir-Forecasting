@@ -16,6 +16,7 @@ Every subcommand of the project is declared here. Implemented so far:
 - the test lock of ``evaluate --split test`` (§4.6): refused unless the experiment has
   ``test_unlocked: true``; ``evaluate`` refits a classical run whose ``model.joblib`` is
   missing (it must reproduce the recorded validation ADE);
+- ``profile`` (step 3.2): latency and FLOPs of completed runs, written to ``meta.json``;
 - ``ensemble`` (step 2.6): builds the ensembles of ``configs/ensembles.yaml`` from their
   members' saved predictions (nothing is trained), with ``--dry-run`` and the same test lock
   as the members' experiment.
@@ -50,6 +51,7 @@ from trajair_forecasting.evaluation.ensemble import (
     plan_ensemble,
 )
 from trajair_forecasting.evaluation.evaluate import evaluate_run
+from trajair_forecasting.evaluation.profile import profile_run
 from trajair_forecasting.models import MODEL_CLASSES
 from trajair_forecasting.registry.run import list_runs, load_run
 from trajair_forecasting.registry.state import plan_runs
@@ -227,10 +229,16 @@ def build_parser() -> argparse.ArgumentParser:
         "profile",
         parents=[common],
         help="measure latency and FLOPs (reference M5 only)",
-        description="Measure inference latency and FLOPs of an experiment's runs (step 3.2).",
+        description=(
+            "Measure the inference latency (CPU; also the accelerator for networks) and the "
+            "FLOPs of an experiment's completed runs, and write them to meta.json (step 3.2). "
+            "Runs already profiled are skipped unless --force; --dry-run lists what would be "
+            "measured. Run on the reference machine only."
+        ),
     )
     _experiment_option(profile)
-    profile.set_defaults(handler=_not_implemented("profile", "3.2"))
+    profile.add_argument("--models", nargs="+", help="models to profile (default: every run)")
+    profile.set_defaults(handler=_run_profile)
 
     aggregate = subparsers.add_parser(
         "aggregate",
@@ -473,6 +481,59 @@ def _run_evaluate(args: argparse.Namespace) -> int:
             f"evaluated {name} on {args.split}: ADE {overall['ade']:.3f} km, "
             f"FDE {overall['fde']:.3f} km ({metrics['n_windows']:,} windows)"
         )
+    return 1 if failures else 0
+
+
+def _run_profile(args: argparse.Namespace) -> int:
+    """Run the ``profile`` subcommand on the completed runs of an experiment.
+
+    Args:
+        args: Parsed command-line arguments.
+
+    Returns:
+        0 when every selected run was profiled, skipped or planned; 1 otherwise.
+    """
+    try:
+        load_experiment_config(args.experiment)
+        accelerator = get_device(args.device)
+    except (ConfigError, RuntimeError, ValueError) as error:
+        print(f"trajair profile: {error}", file=sys.stderr)
+        return 1
+    runs = [
+        p for p in list_runs(args.experiment) if not args.models or p.parent.name in args.models
+    ]
+    if not runs:
+        print(f"trajair profile: no runs found for experiment '{args.experiment}'", file=sys.stderr)
+        return 1
+    failures = 0
+    for path in runs:
+        record = load_run(path)
+        name = f"{args.experiment}/{path.parent.name}/{path.name}"
+        if record.status != "completed":
+            print(f"skip      {name} (status: {record.status})")
+            continue
+        if record.meta.get("profile") and not args.force:
+            print(f"skip      {name} (already profiled; --force measures again)")
+            continue
+        devices = ["cpu"]
+        if record.config.model.family == "deep" and accelerator.type != "cpu":
+            devices.append(accelerator.type)
+        if args.dry_run:
+            print(f"profile   {name} on {', '.join(devices)}")
+            continue
+        try:
+            block = profile_run(record, accelerator)
+        except (KeyError, ValueError, OSError) as error:
+            print(f"failed    {name}: {error}", file=sys.stderr)
+            failures += 1
+            continue
+        largest = max(int(b) for b in block["timed_calls"])
+        cells = [
+            f"{device} {row['batch_1_ms']:.3f} ms (batch 1), "
+            f"{row[f'per_sample_{largest}_ms'] * 1000:.2f} µs/window (batch {largest})"
+            for device, row in block["latency_ms"].items()
+        ]
+        print(f"profiled  {name}: " + "; ".join(cells))
     return 1 if failures else 0
 
 

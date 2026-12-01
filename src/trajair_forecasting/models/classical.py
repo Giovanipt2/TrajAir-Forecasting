@@ -246,6 +246,21 @@ class Ridge(_ClassicalForecaster):
         pred = estimator.predict(self._design_matrix(X))
         return pred.reshape(X.shape[0], self.context.n_points, 3).astype(np.float32)
 
+    def flops_per_sample(self) -> tuple[int | None, str]:
+        """Count the operations of one prediction analytically.
+
+        One prediction is a matrix-vector product with the fitted coefficients, ``F`` inputs
+        by ``36`` outputs: one multiplication and one addition per coefficient, the same
+        convention as PyTorch's counter for the networks' linear layers.
+
+        Returns:
+            ``(2 F 36, "analytical")`` (4,896 for the 68 inputs of the main protocol), or
+            ``(None, "unavailable")`` before fitting.
+        """
+        if self._estimator is None:
+            return None, "unavailable"
+        return 2 * int(self._estimator.coef_.size), "analytical"
+
     def n_params(self) -> int:
         """Return the number of fitted weights and intercepts."""
         if self._estimator is None:

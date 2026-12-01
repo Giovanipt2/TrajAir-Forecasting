@@ -29,14 +29,33 @@
   },
   "n_params": 2484,
   "checkpoint_bytes": null,
-  "flops_per_sample": null,
-  "flops_method": null,
+  "flops_per_sample": 4896,
+  "flops_method": "analytical",
   "epochs_run": 1,
   "best_epoch": 1,
   "best_val_ade": 0.9490536759951331,
   "stopped_by": "fit",
   "train_time_s": 0.042,
-  "profile": null,
+  "profile": {
+    "reference_machine": "Apple M5 Pro (arm64, macOS-27.2.1)",
+    "profiled_at": "2026-12-01T20:20:59+00:00",
+    "torch": "2.15.0",
+    "cpu_threads": 6,
+    "model_threads": null,
+    "warmup_calls": 20,
+    "timed_calls": {
+      "1": 200,
+      "1024": 50
+    },
+    "statistic": "median",
+    "latency_ms": {
+      "cpu": {
+        "batch_1_ms": 0.0316,
+        "batch_1024_ms": 0.2106,
+        "per_sample_1024_ms": 0.000206
+      }
+    }
+  },
   "test_evaluated_at": "2026-12-01T18:03:45+00:00",
   "trial_number": null
 }

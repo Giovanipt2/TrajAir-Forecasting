@@ -161,3 +161,15 @@ class Forecaster(ABC):
     def n_params(self) -> int:
         """Return the number of learned parameters (0 for models that learn nothing)."""
         return 0
+
+    def flops_per_sample(self) -> tuple[int | None, str]:
+        """Count the floating-point operations of one prediction.
+
+        The default is for models whose cost is not a fixed operation count (k-NN searches
+        the training set, LightGBM walks trees): they are compared by measured latency
+        instead (EXECUTION_PLAN 3.2).
+
+        Returns:
+            ``(flops, method)``; here ``(None, "not_applicable")``.
+        """
+        return None, "not_applicable"
