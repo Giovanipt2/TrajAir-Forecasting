@@ -1,0 +1,24 @@
+# Tuned by `trajair tune --model transformer --experiment abl_tuned_transformer` on 2026-11-30:
+# Optuna on validation ADE; the model.params / train overrides are the best trial
+# (study: runs/<experiment>/optuna_<model>/study.db).
+name: abl_tuned_transformer
+models:
+- transformer
+seeds:
+- 1
+- 2
+- 3
+test_unlocked: false
+overrides:
+  data.features:
+  - dpos
+  - pos
+  data.obs_len: 60
+  data.neighbor_features: true
+  model.params.d_model: 128
+  model.params.num_heads: 4
+  model.params.num_layers: 1
+  model.params.ff_mult: 4
+  model.params.dropout: 0.078127746315029
+  train.lr: 0.0016557395327391122
+  train.batch_size: 256

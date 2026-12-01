@@ -1,0 +1,42 @@
+{
+  "experiment": "abl_hist60",
+  "model": "mlp",
+  "family": "deep",
+  "seed": 2,
+  "config_hash": "6cd5289c8bc4c5e71eadfd9b2dbc6d795e1c7f263915138417564ac8fed5731c",
+  "status": "completed",
+  "created_at": "2026-11-30T19:30:03+00:00",
+  "finished_at": "2026-11-30T19:30:22+00:00",
+  "command": "trajair train --experiment abl_hist60 --models mlp gru transformer",
+  "git_commit": "07817a094a37a7b05dd24d1091f7e5944d54014a",
+  "git_dirty": false,
+  "machine": "Apple M5 Pro (arm64, macOS-27.2.1)",
+  "device": "mps",
+  "python": "3.12.13",
+  "torch": "2.15.0",
+  "numpy": "2.5.5",
+  "data_fingerprint": "8d4b214b1cc0fb61",
+  "n_train": 57649,
+  "n_val": 47525,
+  "features": [
+    "dpos",
+    "pos",
+    "wind"
+  ],
+  "ground_filter": {
+    "rule": "whole_window",
+    "max_speed_mps": 11.0
+  },
+  "n_params": 790052,
+  "checkpoint_bytes": 3163405,
+  "flops_per_sample": 1576960,
+  "flops_method": "flop_counter",
+  "epochs_run": 42,
+  "best_epoch": 27,
+  "best_val_ade": 0.620377266639974,
+  "stopped_by": "early_stopping",
+  "train_time_s": 16.83,
+  "profile": null,
+  "test_evaluated_at": null,
+  "trial_number": null
+}

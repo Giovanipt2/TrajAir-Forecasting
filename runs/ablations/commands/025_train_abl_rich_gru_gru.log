@@ -1,0 +1,9 @@
+2026-11-30T22:03:03+00:00 start gru seed 1 on mps
+2026-11-30T22:11:43+00:00 stopped by early_stopping after 31 epochs; best epoch 16, validation ADE 0.605 km
+completed abl_rich_gru/gru/seed_1: validation ADE 0.605 km (516.57 s)
+2026-11-30T22:11:43+00:00 start gru seed 2 on mps
+2026-11-30T22:18:09+00:00 stopped by early_stopping after 23 epochs; best epoch 8, validation ADE 0.611 km
+completed abl_rich_gru/gru/seed_2: validation ADE 0.611 km (383.09 s)
+2026-11-30T22:18:09+00:00 start gru seed 3 on mps
+2026-11-30T22:26:15+00:00 stopped by early_stopping after 29 epochs; best epoch 14, validation ADE 0.612 km
+completed abl_rich_gru/gru/seed_3: validation ADE 0.612 km (483.12 s)

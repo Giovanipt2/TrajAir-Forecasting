@@ -1,0 +1,31 @@
+[I 2026-11-30 22:13:43,986] A new study created in RDB with name: transformer
+[I 2026-11-30 22:18:03,943] Trial 0 finished with value: 0.6537186563180997 and parameters: {'d_model': 128, 'num_heads': 4, 'num_layers': 4, 'ff_mult': 2, 'dropout': 0.22721782443757294, 'lr': 0.002329262676497441, 'batch_size': 256}. Best is trial 0 with value: 0.6537186563180997.
+[I 2026-11-30 22:22:19,601] Trial 1 finished with value: 0.6595758469755727 and parameters: {'d_model': 256, 'num_heads': 4, 'num_layers': 2, 'ff_mult': 2, 'dropout': 0.16586477599620944, 'lr': 0.0002459125638339736, 'batch_size': 128}. Best is trial 0 with value: 0.6537186563180997.
+[I 2026-11-30 22:28:13,242] Trial 2 finished with value: 0.6710099552811232 and parameters: {'d_model': 128, 'num_heads': 8, 'num_layers': 4, 'ff_mult': 4, 'dropout': 0.08415302442953637, 'lr': 0.000155038577337273, 'batch_size': 512}. Best is trial 0 with value: 0.6537186563180997.
+[I 2026-11-30 22:30:00,155] Trial 3 finished with value: 0.6405118245269676 and parameters: {'d_model': 128, 'num_heads': 4, 'num_layers': 1, 'ff_mult': 4, 'dropout': 0.05527318053944552, 'lr': 0.00019515333830126354, 'batch_size': 256}. Best is trial 3 with value: 0.6405118245269676.
+[I 2026-11-30 22:32:54,115] Trial 4 finished with value: 0.6693715421980349 and parameters: {'d_model': 256, 'num_heads': 8, 'num_layers': 2, 'ff_mult': 2, 'dropout': 0.1271932717575904, 'lr': 0.0004091821446093418, 'batch_size': 256}. Best is trial 3 with value: 0.6405118245269676.
+[I 2026-11-30 22:34:25,840] Trial 5 pruned. 
+[I 2026-11-30 22:35:14,286] Trial 6 pruned. 
+[I 2026-11-30 22:36:40,591] Trial 7 pruned. 
+[I 2026-11-30 22:37:38,901] Trial 8 pruned. 
+[I 2026-11-30 22:41:09,308] Trial 9 pruned. 
+[I 2026-11-30 22:42:25,099] Trial 10 finished with value: 0.6265885789187046 and parameters: {'d_model': 128, 'num_heads': 4, 'num_layers': 1, 'ff_mult': 4, 'dropout': 0.05254189377696078, 'lr': 0.001243106368750822, 'batch_size': 256}. Best is trial 10 with value: 0.6265885789187046.
+[I 2026-11-30 22:43:40,794] Trial 11 finished with value: 0.6225613788729034 and parameters: {'d_model': 128, 'num_heads': 4, 'num_layers': 1, 'ff_mult': 4, 'dropout': 0.078127746315029, 'lr': 0.0016557395327391122, 'batch_size': 256}. Best is trial 11 with value: 0.6225613788729034.
+[I 2026-11-30 22:44:56,475] Trial 12 finished with value: 0.6282528084015992 and parameters: {'d_model': 128, 'num_heads': 4, 'num_layers': 1, 'ff_mult': 4, 'dropout': 0.06190439611886708, 'lr': 0.0010892274500389012, 'batch_size': 256}. Best is trial 11 with value: 0.6225613788729034.
+[I 2026-11-30 22:45:44,043] Trial 13 pruned. 
+[I 2026-11-30 22:46:02,797] Trial 14 pruned. 
+[I 2026-11-30 22:48:55,160] Trial 15 pruned. 
+[I 2026-11-30 22:49:51,985] Trial 16 pruned. 
+[I 2026-11-30 22:51:38,662] Trial 17 pruned. 
+[I 2026-11-30 22:52:00,943] Trial 18 pruned. 
+[I 2026-11-30 22:53:50,809] Trial 19 pruned. 
+[I 2026-11-30 22:54:12,752] Trial 20 pruned. 
+[I 2026-11-30 22:54:27,212] Trial 21 pruned. 
+[I 2026-11-30 22:55:14,887] Trial 22 pruned. 
+[I 2026-11-30 22:55:47,532] Trial 23 pruned. 
+[I 2026-11-30 22:56:45,792] Trial 24 finished with value: 0.6367928594182122 and parameters: {'d_model': 128, 'num_heads': 4, 'num_layers': 1, 'ff_mult': 4, 'dropout': 0.03669184202383947, 'lr': 0.0005627029163583228, 'batch_size': 256}. Best is trial 11 with value: 0.6225613788729034.
+/Users/giovani/Developer/University/IMT Mines Alès/Deep Learning/TrajAir-Forecasting/src/trajair_forecasting/tuning/optuna_search.py:422: ExperimentalWarning: optuna.visualization.matplotlib._optimization_history.plot_optimization_history is experimental (supported from v2.2.0). The interface can change in the future.
+  ax = plot_optimization_history(study)
+/Users/giovani/Developer/University/IMT Mines Alès/Deep Learning/TrajAir-Forecasting/src/trajair_forecasting/tuning/optuna_search.py:433: ExperimentalWarning: optuna.visualization.matplotlib._param_importances.plot_param_importances is experimental (supported from v2.2.0). The interface can change in the future.
+  ax = plot_param_importances(study)
+best val ADE 0.623 km {'d_model': 128, 'num_heads': 4, 'num_layers': 1, 'ff_mult': 4, 'dropout': 0.078127746315029, 'lr': 0.0016557395327391122, 'batch_size': 256} -> configs/experiments/abl_tuned_transformer.yaml (study: runs/abl_tuned_transformer/optuna_transformer/study.db)

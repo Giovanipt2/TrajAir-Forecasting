@@ -1,0 +1,27 @@
+2026-11-30T19:10:49+00:00 start mlp seed 1 on mps
+2026-11-30T19:11:12+00:00 stopped by early_stopping after 41 epochs; best epoch 26, validation ADE 0.639 km
+completed abl_hist30/mlp/seed_1: validation ADE 0.639 km (20.46 s)
+2026-11-30T19:11:12+00:00 start mlp seed 2 on mps
+2026-11-30T19:11:28+00:00 stopped by early_stopping after 32 epochs; best epoch 17, validation ADE 0.636 km
+completed abl_hist30/mlp/seed_2: validation ADE 0.636 km (15.19 s)
+2026-11-30T19:11:28+00:00 start mlp seed 3 on mps
+2026-11-30T19:11:48+00:00 stopped by early_stopping after 40 epochs; best epoch 25, validation ADE 0.639 km
+completed abl_hist30/mlp/seed_3: validation ADE 0.639 km (18.62 s)
+2026-11-30T19:11:48+00:00 start gru seed 1 on mps
+2026-11-30T19:16:16+00:00 stopped by early_stopping after 28 epochs; best epoch 13, validation ADE 0.636 km
+completed abl_hist30/gru/seed_1: validation ADE 0.636 km (265.73 s)
+2026-11-30T19:16:16+00:00 start gru seed 2 on mps
+2026-11-30T19:20:44+00:00 stopped by early_stopping after 28 epochs; best epoch 13, validation ADE 0.634 km
+completed abl_hist30/gru/seed_2: validation ADE 0.634 km (265.3 s)
+2026-11-30T19:20:44+00:00 start gru seed 3 on mps
+2026-11-30T19:25:13+00:00 stopped by early_stopping after 28 epochs; best epoch 13, validation ADE 0.642 km
+completed abl_hist30/gru/seed_3: validation ADE 0.642 km (266.85 s)
+2026-11-30T19:25:13+00:00 start transformer seed 1 on mps
+2026-11-30T19:26:56+00:00 stopped by early_stopping after 49 epochs; best epoch 34, validation ADE 0.637 km
+completed abl_hist30/transformer/seed_1: validation ADE 0.637 km (100.25 s)
+2026-11-30T19:26:56+00:00 start transformer seed 2 on mps
+2026-11-30T19:28:28+00:00 stopped by early_stopping after 44 epochs; best epoch 29, validation ADE 0.641 km
+completed abl_hist30/transformer/seed_2: validation ADE 0.641 km (90.25 s)
+2026-11-30T19:28:28+00:00 start transformer seed 3 on mps
+2026-11-30T19:29:46+00:00 stopped by early_stopping after 41 epochs; best epoch 26, validation ADE 0.644 km
+completed abl_hist30/transformer/seed_3: validation ADE 0.644 km (75.41 s)

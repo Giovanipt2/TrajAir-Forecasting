@@ -1,0 +1,60 @@
+experiment:
+  name: abl_tuned_transformer
+  models:
+  - transformer
+  seeds:
+  - 1
+  - 2
+  - 3
+  test_unlocked: false
+  overrides:
+    data.features:
+    - dpos
+    - pos
+    data.obs_len: 60
+    data.neighbor_features: true
+model:
+  name: transformer
+  family: deep
+  params:
+    d_model: 128
+    num_heads: 4
+    num_layers: 2
+    ff_mult: 4
+    dropout: 0.11774651072454026
+seed: 0
+data:
+  weeks:
+  - 7days1
+  - 7days2
+  - 7days3
+  - 7days4
+  obs_len: 60
+  pred_horizon: 120
+  pred_step: 10
+  train_skip: 5
+  eval_skip: 1
+  val_fraction: 0.15
+  split_seed: 0
+  features:
+  - dpos
+  - pos
+  ground_filter:
+    rule: whole_window
+    max_speed_mps: 11.0
+  traffic_radius_km: 2.0
+  neighbor_features: true
+train:
+  optimizer: adamw
+  lr: 0.0005534578726035748
+  weight_decay: 0.0001
+  batch_size: 256
+  max_epochs: 60
+  patience: 8
+  grad_clip: 1.0
+  scheduler:
+    warmup_epochs: 3
+    plateau_factor: 0.5
+    plateau_patience: 5
+  noise_xy_km: 0.0
+  noise_z_km: 0.0

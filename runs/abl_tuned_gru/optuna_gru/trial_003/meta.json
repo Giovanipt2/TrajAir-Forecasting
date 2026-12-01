@@ -1,0 +1,41 @@
+{
+  "experiment": "abl_tuned_gru",
+  "model": "gru",
+  "family": "deep",
+  "seed": 0,
+  "config_hash": "c04251a9bb612d55fd50df461d343c4319cf59a1b40ab3b0ff71750ce071fdc2",
+  "status": "completed",
+  "created_at": "2026-11-30T22:39:46+00:00",
+  "finished_at": "2026-11-30T22:49:49+00:00",
+  "command": "trajair tune --model gru --experiment abl_tuned_gru --space wide --trials 25 --timeout-min 60.00",
+  "git_commit": "07817a094a37a7b05dd24d1091f7e5944d54014a",
+  "git_dirty": false,
+  "machine": "Apple M5 Pro (arm64, macOS-27.2.1)",
+  "device": "mps",
+  "python": "3.12.13",
+  "torch": "2.15.0",
+  "numpy": "2.5.5",
+  "data_fingerprint": "6b8ba46b10cecbf3",
+  "n_train": 57649,
+  "n_val": 47525,
+  "features": [
+    "dpos",
+    "pos"
+  ],
+  "ground_filter": {
+    "rule": "whole_window",
+    "max_speed_mps": 11.0
+  },
+  "n_params": 5015076,
+  "checkpoint_bytes": null,
+  "flops_per_sample": null,
+  "flops_method": null,
+  "epochs_run": 17,
+  "best_epoch": 9,
+  "best_val_ade": 0.6147196994210474,
+  "stopped_by": "early_stopping",
+  "train_time_s": 602.33,
+  "profile": null,
+  "test_evaluated_at": null,
+  "trial_number": 3
+}
