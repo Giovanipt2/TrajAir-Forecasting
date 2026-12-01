@@ -26,6 +26,7 @@ SUBCOMMANDS: tuple[str, ...] = (
     "tune",
     "train",
     "evaluate",
+    "ensemble",
     "profile",
     "aggregate",
     "figures",

@@ -13,7 +13,7 @@ This document explains what we are building and why. Training details (code stru
   - Out: its position at 10 s, 20 s, …, 120 s ahead (12 points).
 - **Models (7):** constant velocity (physics); Ridge, k-NN and LightGBM (classical ML); MLP; GRU; Transformer.
 - **Main metrics:** average and final position error in km (ADE and FDE), plus cost: parameters, FLOPs, training time and inference time.
-- **Afterwards:** four ablations on the 1–2 best models.
+- **Afterwards:** four ablations (run in stages on all four tied models) and ensembles of the trained models.
 - **Demo:** a web app that replays real traffic around the runway and shows, second by second, what each model predicts.
 - **Key dates:** defense on 7 December at 9 am; full submission (code, report, slides) the same day by 23:59.
 
@@ -363,9 +363,9 @@ The technical setup is defined in [EXECUTION_PLAN.md](EXECUTION_PLAN.md). These 
 
 Any outcome is a valid, defensible result.
 
-## 4. After the main comparison: ablations, demo and discussion
+## 4. After the main comparison: ablations, ensembles, demo and discussion
 
-Ablations are run only on the 1 or 2 best models of the main comparison, so we do not retrain everything for each question. "Best" is decided on **validation** error, never on the test set, otherwise the test set would influence our choices. Each ablation follows the same protocol as the main comparison (same windows, 3 seeds, all four weeks pooled).
+Ablations were planned for the 1 or 2 best models of the main comparison, so as not to retrain everything for each question. All four main candidates (LightGBM, MLP, GRU, Transformer) ended within about one standard deviation of each other, so the ablations were run on all four, in stages (EXECUTION_PLAN Phase 4). "Best" is decided on **validation** error, never on the test set, otherwise the test set would influence our choices. Each ablation follows the same protocol as the main comparison (same windows, 3 seeds, all four weeks pooled).
 
 ### 4.1 The four ablations
 
@@ -381,7 +381,39 @@ Ablations are run only on the 1 or 2 best models of the main comparison, so we d
 - **Noise.** The noise is added to the observed positions, and the movement features are then recomputed from those noisy positions so the input stays consistent. The future is not noised, but the target offset is measured from the noisy last position, because in real use the model only knows the measured position. Noise is applied during training only, at 2–3 levels chosen from the real jitter measured during data exploration. The level must stay well below the distance an aircraft travels in one second, or it would erase the speed information.
 - **History length.** A 60 s history needs segments of at least 181 s (61 positions for 60 displacements, plus 120 s ahead), so some short segments drop out. To keep the comparison fair, all history lengths are evaluated on the same set of test windows: those valid for the longest history.
 
-### 4.2 The demo
+### 4.2 Ensembles of the trained models
+
+Added on 1 December, after the ablations: instead of training new models, we combine the ones already trained.
+
+**Why.**
+- The ablations showed that our models are limited by the information in their input, not by their size.
+- The gap between training and validation error is variance: with about 1,100 training segments, each run learns slightly different details.
+- Averaging several runs cancels part of that variance, with no new training.
+
+**What.**
+- An ensemble predicts the average of its members' predicted positions.
+- Six ensembles of the main runs: three member sets (the three networks; the networks + LightGBM; the networks + LightGBM + k-NN) × two member choices (seed 1 of each network, or its three seeds).
+- Each model weighs the same: its seeds are averaged first.
+- No weight is learned, and the members are fixed in advance (seed 1, not the best seed on validation). The validation score of an ensemble is therefore as honest as a single model's.
+
+**Why the members are trained separately.**
+- The standard "deep ensemble" trains its members independently, from different random starts, and averages them. That is exactly what our three seeds are.
+- Training the members jointly, through the averaged output, makes them compensate for each other. They then lose the diversity that makes averaging work.
+
+**How we read the result.**
+- For squared errors, the ensemble's error is the members' average error **minus** their diversity (how much they disagree).
+- This explains why a new member helps or hurts:
+  - LightGBM brings diversity at a similar error, because trees and networks err in different places;
+  - k-NN brings diversity too, but also a larger error.
+
+**Cost.** An ensemble costs the sum of its members at inference. It appears in the accuracy vs. cost plot next to the single models.
+
+**Questions it answers.**
+- Does combining models beat every single model?
+- Are different model families worth more than more seeds?
+- Is the gain worth the extra cost?
+
+### 4.3 The demo
 
 A small local web app (Streamlit + Plotly) that replays real traffic around KBTP and shows what each model predicts.
 
@@ -396,7 +428,7 @@ A small local web app (Streamlit + Plotly) that replays real traffic around KBTP
 
 A wording point for the presentation: the models are not flying the aircraft. Each second, they receive the **real** past track and say where they think it will go.
 
-### 4.3 Discussion points for the report and the defence
+### 4.4 Discussion points for the report and the defence
 
 These come out of the design itself and are worth stating explicitly:
 
@@ -408,6 +440,10 @@ These come out of the design itself and are worth stating explicitly:
 - **The cost of ignoring interactions,** measured with the alone / with-traffic split and ablation 4.
 - **A data discrepancy:** the dataset page says cubic interpolation, the released code uses linear.
 - **Barometric altitude:** what it is, how much its ground level moves between days, why targets and metrics are unaffected, and the altimeter correction (checked against the published pattern altitude) as future work.
+- **Variance vs. information:** the ensembles remove part of the error, mostly at short horizons (−10% at 10 s, −3% at 120 s on validation). The long-horizon error, *when* the aircraft turns, is not in the input, so no average removes it.
+- **Future work, not tested:**
+  - predicting several futures with probabilities: a K-mode head trained with a winner-takes-all loss, as in ASCENT, which would also make our numbers comparable with the published "best of 5";
+  - a training loss closer to the metric: Euclidean distance or smooth L1 instead of MSE.
 - **A written hypothesis, not tested:** generating the 12 points one at a time (autoregressive decoding) is unlikely to beat predicting them all at once here, because errors accumulate and the literature points the other way.
 
 ## 5. How the project covers the professor's requirements
@@ -425,7 +461,7 @@ Every point the professor asked the report to discuss has a home in this plan. T
 | Discuss the adaptations of existing models | §3.1–3.3 | the Transformer from NLP to trajectories (seconds as tokens, linear projection instead of word embeddings, \[CLS\] summary, no causal mask, regression head instead of softmax); offset target + absolute position; LightGBM made multi-output; hand-crafted features |
 | Discuss the implementations and training tricks | §3.4 (+ [EXECUTION_PLAN.md](EXECUTION_PLAN.md)) | standardisation, early stopping, resumable checkpoints, Optuna search on the pooled validation set, 3 seeds, domain-safe augmentation |
 | Discuss how training phases were managed (TensorBoard) | §3.4 | every metric at every epoch, learning curves, prediction figures every 5 epochs, Optuna study history; logged by our own tracking code instead of TensorBoard (more control, figures generated reproducibly) |
-| Compare models and analyse results | §3.5, §4.1 | main table, error-by-horizon plot, accuracy vs. cost plot, qualitative flights, error analysis, four ablations |
+| Compare models and analyse results | §3.5, §4.1, §4.2 | main table, error-by-horizon plot, accuracy vs. cost plot, qualitative flights, error analysis, four ablations, ensembles |
 | Propose an example of use of a trained model (optional) | §4.3 | the replay web app, with the wind "what if" control and the 3D view |
 | Provide recommendations | §4.4 (+ results) | which model for which need (accuracy vs. latency), from which horizon deep learning pays off, the value of interactions and more data, multimodal prediction as next step |
 
@@ -483,6 +519,9 @@ Every source used to build this plan, grouped by role, to be reused in the repor
 - Cho, K. et al. *Learning Phrase Representations using RNN Encoder–Decoder for Statistical Machine Translation.* EMNLP 2014. [arXiv 1406.1078](https://arxiv.org/abs/1406.1078): the GRU. †
 - Hochreiter, S., Schmidhuber, J. *Long Short-Term Memory.* Neural Computation, 1997: the LSTM. †
 - Akiba, T. et al. *Optuna: A Next-generation Hyperparameter Optimization Framework.* KDD 2019. [arXiv 1907.10902](https://arxiv.org/abs/1907.10902) †
+- Krogh, A., Vedelsby, J. *Neural Network Ensembles, Cross Validation, and Active Learning.* NIPS 1994 (published 1995): the ensemble error = average member error − diversity (ambiguity decomposition). †
+- Lakshminarayanan, B., Pritzel, A., Blundell, C. *Simple and Scalable Predictive Uncertainty Estimation using Deep Ensembles.* NeurIPS 2017. [arXiv 1612.01474](https://arxiv.org/abs/1612.01474): independently trained members, averaged. †
+- Jeffares, A., Liu, T., Crabbé, J., van der Schaar, M. *Joint Training of Deep Ensembles Fails Due to Learner Collusion.* NeurIPS 2023: why members are not trained through the averaged output. †
 
 ### Course material
 
