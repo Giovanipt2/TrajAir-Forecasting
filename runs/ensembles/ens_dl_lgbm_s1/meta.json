@@ -1,0 +1,35 @@
+{
+  "name": "ens_dl_lgbm_s1",
+  "experiment": "main",
+  "weighting": "equal per model; the seeds of a model are averaged first",
+  "members": [
+    {
+      "run": "main/mlp/seed_1",
+      "weight": 0.25,
+      "config_hash": "d3a36a8dad61871a99021d91bd99d7875e5f9a44a9643a5b0b6ca81fb4350513"
+    },
+    {
+      "run": "main/gru/seed_1",
+      "weight": 0.25,
+      "config_hash": "e75f363fc553787bf16b9d1523f48dd445ec6711bc5983e1fdc579c8a1929f63"
+    },
+    {
+      "run": "main/transformer/seed_1",
+      "weight": 0.25,
+      "config_hash": "af32667198f08d9db6b016c514bdf362723f123d36d0217d74de461927e1ec98"
+    },
+    {
+      "run": "main/lightgbm/seed_1",
+      "weight": 0.25,
+      "config_hash": "3bc0dfe6d75435f00fde0dbe34847afa2e2286b24ee36a74b9c4318e7ed45144"
+    }
+  ],
+  "n_members": 4,
+  "data_fingerprint": "004a082091d43b0a",
+  "n_params": 4916244,
+  "train_time_s": 506.092,
+  "created_at": "2026-12-01T13:36:46+00:00",
+  "test_evaluated_at": null,
+  "git_commit": "0bd46c469fb24dab67b7c436087c2bce9da46afd",
+  "git_dirty": false
+}
