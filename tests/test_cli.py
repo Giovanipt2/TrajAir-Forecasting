@@ -4,6 +4,7 @@ Tests that read configurations or runs work in a temporary folder that holds a c
 repository's ``configs/`` and an empty ``runs/``, used as the working directory.
 """
 
+import re
 import shutil
 from pathlib import Path
 
@@ -48,6 +49,25 @@ def workdir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     shutil.copytree(REPO_CONFIG_DIR, tmp_path / "configs")
     monkeypatch.chdir(tmp_path)
     return tmp_path
+
+
+def set_main_lock(workdir: Path, unlocked: bool) -> None:
+    """Set ``test_unlocked`` in the working directory's copy of ``main.yaml``.
+
+    The lock tests must not depend on the repository's own lock state.
+
+    Args:
+        workdir: Working directory holding the copied ``configs/``.
+        unlocked: Value to write.
+    """
+    main_file = workdir / "configs" / "experiments" / "main.yaml"
+    text = re.sub(
+        r"^test_unlocked: (true|false)",
+        f"test_unlocked: {'true' if unlocked else 'false'}",
+        main_file.read_text(),
+        flags=re.MULTILINE,
+    )
+    main_file.write_text(text)
 
 
 def start_run(model: str, seed: int) -> RunRecord:
@@ -227,6 +247,7 @@ def test_train_without_dry_run_is_not_implemented_yet(
 
 def test_evaluate_test_split_is_locked(workdir: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """The test split is refused while the experiment has test_unlocked: false."""
+    set_main_lock(workdir, unlocked=False)
     assert cli.main(["evaluate", "--experiment", "main", "--split", "test"]) == 1
 
     assert "locked" in capsys.readouterr().err
@@ -236,10 +257,7 @@ def test_evaluate_test_split_passes_the_lock_once_unlocked(
     workdir: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """With test_unlocked: true the lock no longer refuses (here: no runs to evaluate)."""
-    main_file = workdir / "configs" / "experiments" / "main.yaml"
-    main_file.write_text(
-        main_file.read_text().replace("test_unlocked: false", "test_unlocked: true")
-    )
+    set_main_lock(workdir, unlocked=True)
 
     assert cli.main(["evaluate", "--experiment", "main", "--split", "test"]) == 1
 

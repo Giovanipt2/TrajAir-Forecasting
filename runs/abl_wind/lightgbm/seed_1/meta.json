@@ -36,6 +36,6 @@
   "stopped_by": "fit",
   "train_time_s": 362.771,
   "profile": null,
-  "test_evaluated_at": null,
+  "test_evaluated_at": "2026-12-01T18:07:32+00:00",
   "trial_number": null
 }

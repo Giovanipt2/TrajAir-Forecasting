@@ -1,11 +1,13 @@
 """Tests of the classical baselines: Ridge, k-NN and LightGBM (EXECUTION_PLAN step 1.5).
 
-Also covers the refit of a classical run whose ``model.joblib`` is missing (step 2.6).
+Also covers the refit of a classical run whose ``model.joblib`` is missing (step 2.6) and
+LightGBM's process-wide thread limit on macOS (step 3.1).
 """
 
 import json
 import math
 import shutil
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -25,6 +27,7 @@ from trajair_forecasting.models.classical import (
     Ridge,
     flatten_features,
     lightgbm_features,
+    lightgbm_max_threads,
 )
 from trajair_forecasting.registry.run import load_run
 
@@ -300,3 +303,23 @@ def test_evaluate_refits_a_classical_run_without_its_model_file(workdir: Path) -
     meta_path.write_text(json.dumps(meta))
     assert cli.main(["evaluate", "--experiment", "main", "--models", "ridge"]) == 1
     assert not (run_dir / "model.joblib").exists()
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="the OpenMP clash only happens on macOS")
+def test_lightgbm_caps_its_global_threads_on_macos() -> None:
+    """Building a LightGBM model on macOS sets LightGBM's global thread limit to 1.
+
+    The limit also covers loading a saved model, which ``num_threads`` does not reach and
+    which crashes once PyTorch's OpenMP runtime is loaded.
+    """
+    LightGBM(
+        {
+            "num_leaves": 7,
+            "learning_rate": 0.1,
+            "min_child_samples": 5,
+            "feature_fraction": 0.9,
+            "lambda_l2": 1.0,
+        },
+        context(),
+    )
+    assert lightgbm_max_threads() == 1

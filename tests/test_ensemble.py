@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from synthetic import CONFIG, write_synthetic_week
+from test_cli import set_main_lock
 
 from trajair_forecasting import cli
 from trajair_forecasting.config import ConfigError
@@ -244,6 +245,7 @@ def test_cli_refuses_the_locked_test_split_and_unknown_names(
     workdir: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """``ensemble --split test`` follows main's lock; unknown ensemble names are refused."""
+    set_main_lock(workdir, unlocked=False)
     assert cli.main(["ensemble", "--split", "test"]) == 1
     assert "locked" in capsys.readouterr().err
 

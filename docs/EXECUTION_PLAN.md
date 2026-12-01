@@ -62,7 +62,7 @@ Today is 28 Nov. Defence and submission: **7 Dec** (defence 9 am, zip by 23:59).
 
 In Phase 2, each network is tuned and trained on a different machine with the same code (see [4.3 CLI](#43-command-line)).
 
-**Cut order if late:** (1) neighbour-feature and history-length ablations, (2) noise ablation, (3) the wind ablation stays until the end (cheapest). The optional bootstrap intervals (3.5) go before any ablation.
+**Cut order if late:** (1) neighbour-feature and history-length ablations, (2) noise ablation, (3) the wind ablation stays until the end (cheapest). The bootstrap intervals (3.5, required since 1 Dec) go before any ablation.
 
 ---
 
@@ -578,7 +578,7 @@ Added on 1 Dec, after the ablations (Appendix D): the models are limited by the 
 
 ## Phase 3: Test, cost and analysis (3–4 Dec)
 
-### [ ] 3.1 Unlock and evaluate the test set
+### [x] 3.1 Unlock and evaluate the test set
 
 - **Do:**
   - set `test_unlocked: true` in `configs/experiments/main.yaml` and record it in Appendix D;
@@ -622,15 +622,22 @@ Each figure has a purpose; nothing else is produced. The ensembles (2.6) appear 
 | Optuna history and parameter importance (from 2.3) | hyperparameter management |
 | Per-week results | consistency across months |
 
-### [ ] 3.5 Optional: confidence intervals by scene bootstrap
+### [ ] 3.5 Confidence intervals by scene bootstrap (required since 1 Dec)
 
-Resample test scenes with replacement (1,000 times) and recompute each model's ADE, giving a 95% interval. It answers "is this difference real?" in the defence. It is only done if Phase 3 finishes early, and it comes before the ablations in the cut order.
+Resample test scenes with replacement (1,000 times) and recompute each model's ADE, giving a 95% interval. It answers "is this difference real?" in the defence.
+
+- Scenes, not windows, are resampled: consecutive evaluation windows (1 s apart) are nearly identical, and the scene is the independent unit (the same reason the splits are made by scene).
+- Comparisons are **paired**: the per-window difference between two models is resampled, so the difficulty both share cancels out.
+- For networks, the per-window error is averaged over the 3 seeds first; the seed spread stays a separate column.
+- The same code gives the validation intervals of the ablations (Phase 4) and the alone / with-traffic split, which were computed by ad-hoc scripts on 1 Dec.
+
+Required since 1 Dec (Appendix D): the validation intervals were about ±0.01 km, as large as the gaps between the main models.
 
 ---
 
 ## Phase 4: Ablations (4–5 Dec)
 
-Run on the models chosen in 2.5, with the same protocol as `main` (same windows, 3 seeds). Each ablation is one experiment file. Conclusions are drawn on validation; the test set is evaluated once the ablation runs are finished, and the unlock is recorded.
+Run on the models chosen in 2.5, with the same protocol as `main` (same windows, 3 seeds). Each ablation is one experiment file. Conclusions are drawn on validation. Only `abl_wind`, the one robust finding, was also evaluated on the test set (unlocked on 1 Dec, Appendix D); the other ablations stay validation-only.
 
 | Order | Experiment | What changes (override) | Notes |
 | --- | --- | --- | --- |
@@ -858,4 +865,38 @@ Append-only. Date · decision · why.
   - both more seeds and LightGBM help, because they add diversity at almost the same members' error;
   - k-NN adds diversity, but its larger error outweighs it;
   - the gain falls from −10% at 10 s to −3% at 120 s · ensembles answer the variance part of the error; the long-horizon error (turn timing) is not in the input.
-- _(next: test unlock dates)_
+- 2026-12-01 · **Test unlocked** (3.1), at the request of a human in the session.
+  - The candidates were fixed before unlocking:
+    - `main` (13 runs);
+    - the six ensembles of 2.6;
+    - `abl_wind` (10 runs), the only ablation with a robust validation gain.
+  - The other ablations stay validation-only.
+
+  `test_unlocked: true` in `configs/experiments/main.yaml` and `abl_wind.yaml` · the test is evaluated once, after every choice. Evaluating every ablation variant on the test would invite picking the best one there.
+- 2026-12-01 · Step 3.5 (scene-bootstrap intervals, paired differences) becomes required · on validation the intervals were about ±0.01 km, as large as the gaps between the main models; without them no "X is better" claim on the test can be defended.
+- 2026-12-01 · No re-tuning of LightGBM on the ablation configurations (Phase 4 follow-up closed) · the gain of `abl_combo_lightgbm` (+0.008 km) is not significant (scene-bootstrap 95% interval [−0.003, +0.018]).
+- 2026-12-01 · On macOS, building a LightGBM model sets LightGBM's global thread limit to 1 (`LGBM_SetMaxThreads`, C API since 4.1), on top of `n_jobs = 1` · the parallel tree parsing of `joblib.load` is not covered by `num_threads`, and it crashed the test evaluation (segmentation fault) once PyTorch had run in the same process. Importing LightGBM before PyTorch avoids that crash but makes any PyTorch CPU operation crash instead; the global limit fixes both orders (all 13 main runs then evaluated in one process).
+- 2026-12-01 · Test results (3.1), 147,485 windows from 233 scenes, ADE / FDE in km (seed mean ± std):
+
+  | Group | Model | ADE | FDE |
+  | --- | --- | --- | --- |
+  | Main | constant velocity | 1.835 | 4.202 |
+  | Main | Ridge | 0.970 | 1.714 |
+  | Main | k-NN | 0.735 | 1.419 |
+  | Main | LightGBM | 0.674 | 1.363 |
+  | Main | MLP | 0.673 ± 0.002 | 1.337 |
+  | Main | GRU | 0.683 ± 0.008 | 1.343 |
+  | Main | Transformer | 0.684 ± 0.003 | 1.337 |
+  | Ensemble | `ens_dl_s1` | 0.659 | 1.307 |
+  | Ensemble | `ens_dl_s123` | 0.653 | 1.302 |
+  | Ensemble | `ens_dl_lgbm_s1` | 0.650 | 1.300 |
+  | Ensemble | `ens_dl_lgbm_s123` | **0.646** | 1.297 |
+  | Ensemble | `ens_dl_lgbm_knn_s1` | 0.653 | 1.304 |
+  | Ensemble | `ens_dl_lgbm_knn_s123` | 0.651 | 1.302 |
+  | `abl_wind` | LightGBM | 0.661 | — |
+  | `abl_wind` | MLP | 0.662 | — |
+  | `abl_wind` | GRU | 0.663 | — |
+  | `abl_wind` | Transformer | 0.670 | — |
+
+  The validation ranking holds: the four main models are tied, the ensembles are best (−4%) and removing wind helps every model. The test errors are about 0.035 km above validation. Constant velocity per week, test 1.81 / 1.86 / 1.89 / 1.83 against the published 1.79 / 1.90 / 1.92 / 1.82, which checks the pipeline.
+- _(next: profiling, aggregation, figures and intervals, 3.2–3.5)_
