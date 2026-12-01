@@ -67,7 +67,6 @@ from demo.plots import (  # noqa: E402
     horizon_comparison_figure,
     horizontal_vertical_figure,
     scene_animation_2d,
-    scene_figure_2d,
     scene_figure_3d,
     training_curves_figure,
     window_horizon_figure,
@@ -76,6 +75,77 @@ from trajair_forecasting.data.windows import WindowSet  # noqa: E402
 
 # Hide Plotly's floating toolbar across every chart.
 PLOTLY_CONFIG: dict[str, bool] = {"displayModeBar": False}
+
+_PLOTLY_FRAME_SYNC = st.components.v2.component(
+    "trajair_plotly_frame_sync",
+    html="",
+    css="",
+    js="""
+    export default function(component) {
+        const { setTriggerValue } = component;
+        let attached = null;
+        let lastSent = null;
+        let lastTs = 0;
+        let timer = null;
+
+        const emit = (tStr, waitMs) => {
+            const val = parseInt(tStr, 10);
+            if (Number.isNaN(val) || val === lastSent) return;
+            clearTimeout(timer);
+            const now = Date.now();
+            if (waitMs === 0 || now - lastTs >= 250) {
+                lastTs = now;
+                lastSent = val;
+                setTriggerValue("t", val);
+            } else {
+                timer = setTimeout(() => {
+                    lastTs = Date.now();
+                    lastSent = val;
+                    setTriggerValue("t", val);
+                }, waitMs);
+            }
+        };
+
+        const activeLabel = (gd) => {
+            try {
+                const sl = gd._fullLayout.sliders[0];
+                if (sl && sl.steps && sl.steps[sl.active]) return sl.steps[sl.active].label;
+            } catch (_) {}
+            return null;
+        };
+
+        const attach = () => {
+            const plots = document.querySelectorAll(".js-plotly-plot");
+            for (const gd of plots) {
+                const sliders = gd && gd._fullLayout && gd._fullLayout.sliders;
+                if (gd && sliders && sliders.length > 0 && typeof gd.on === "function") {
+                    if (attached === gd) return;
+                    attached = gd;
+                    gd.on("plotly_sliderchange", (ev) => {
+                        if (ev && ev.step && ev.step.label) emit(ev.step.label, 60);
+                    });
+                    gd.on("plotly_animatingframe", (ev) => {
+                        if (ev && ev.name) emit(ev.name, 220);
+                    });
+                    gd.on("plotly_animated", () => {
+                        const lbl = activeLabel(gd);
+                        if (lbl) emit(lbl, 0);
+                    });
+                    return;
+                }
+            }
+        };
+
+        attach();
+        const poll = setInterval(attach, 250);
+        return () => {
+            clearTimeout(timer);
+            clearInterval(poll);
+        };
+    }
+    """,
+    isolate_styles=False,
+)
 
 _HIGHLIGHT_LABELS: dict[str, str] = {
     "turning": "Turning",
@@ -169,6 +239,17 @@ def _cached_points(weeks: tuple[str, ...]) -> pd.DataFrame:
 def _cached_windows(cache_dir_str: str, split: str) -> WindowSet:
     """Load and cache split window arrays and metadata."""
     return load_windows(Path(cache_dir_str), split)
+
+
+@st.cache_data(show_spinner=False)
+def _cached_scene_data(
+    cache_dir_str: str,
+    split: str,
+    scene_key: tuple[str, str, int],
+    weeks: tuple[str, ...],
+):
+    """Build and cache a scene's tracks and window lookup table."""
+    return scene_data(_cached_windows(cache_dir_str, split), _cached_points(weeks), scene_key)
 
 
 @st.cache_data(show_spinner="Indexing airport scenes...")
@@ -292,6 +373,125 @@ def _render_topbar(
 # --------------------------------------------------------------------------- Tab 1: Simulation
 
 
+def _cached_ade_and_highlights(
+    experiment: str,
+    split: str,
+    cache_dir: Path,
+    windows: WindowSet,
+    predictions: dict[str, np.ndarray],
+) -> tuple[dict[str, np.ndarray], dict[str, str]]:
+    """Cache split-wide per-window ADE arrays and curated highlights across frames."""
+    key = (experiment, split, tuple(sorted(predictions)))
+    cached = st.session_state.get("ade_hi_cache")
+    if cached and cached.get("key") == key:
+        return cached["ade"], cached["hi"]
+    per_window_ade = {
+        mname: window_errors(pos, windows.P_true).mean(axis=-1)
+        for mname, pos in predictions.items()
+    }
+    fixed = figure_windows(cache_dir) if split == "val" else {}
+    hi = highlights(windows.meta, per_window_ade, fixed=fixed)
+    st.session_state["ade_hi_cache"] = {"key": key, "ade": per_window_ade, "hi": hi}
+    return per_window_ade, hi
+
+
+@st.fragment
+def _render_right_panel(
+    sdata,
+    windows: WindowSet,
+    chosen_aircraft: int,
+    f_state: str,
+    t_min: int,
+    t_max: int,
+    predictions: dict[str, np.ndarray],
+    data_cfg,
+    whatif_preds_all: dict[str, np.ndarray] | None,
+    sync_from_2d: bool,
+) -> None:
+    """Render live telemetry, window errors and profile charts independently of 2D Map."""
+    if sync_from_2d:
+        sync_res = _PLOTLY_FRAME_SYNC(
+            key=f"sync_{sdata.key}_{chosen_aircraft}", on_t_change=lambda: None
+        )
+        if getattr(sync_res, "t", None) is not None:
+            st.session_state[f_state] = int(np.clip(int(sync_res.t), t_min, t_max))
+
+    t_cur = int(np.clip(st.session_state[f_state], t_min, t_max))
+    telem = aircraft_telemetry(sdata, windows, chosen_aircraft, t_cur)
+    if telem.get("present"):
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Speed", f"{telem['speed_mps']:.0f} m/s", f"{telem['speed_kt']:.0f} kt")
+        m2.metric("Altitude", f"{telem['z_km']:.2f} km", f"{telem['z_ft']:.0f} ft")
+        m3.metric("Climb", f"{telem['climb_mps']:+.1f} m/s", f"{telem['climb_fpm']:+.0f} fpm")
+        ws = wind_summary(telem["wind_x"], telem["wind_y"])
+        m4.metric("Wind", f"{ws['speed_mps']:.1f} m/s", f"x={telem['wind_x']:+.1f}")
+
+        traffic_txt = (
+            f"With traffic ({telem['nearest_km']:.2f} km, {telem['n_other']} other)"
+            if telem["with_traffic"]
+            else f"Alone ({telem['n_other']} other in scene)"
+        )
+        st.caption(f"Traffic: {traffic_txt}")
+
+    row_idx = telem.get("window_row")
+    whatif_row = (
+        {
+            m: (arr[int(row_idx)] if arr.ndim == 3 else arr)
+            for m, arr in whatif_preds_all.items()
+        }
+        if whatif_preds_all and row_idx is not None
+        else None
+    )
+    if row_idx is not None and predictions:
+        truth = windows.P_true[int(row_idx)]
+        err_rows = []
+        win_preds = {}
+        for mname, arr in predictions.items():
+            p = arr[int(row_idx)]
+            win_preds[mname] = p
+            dists = np.linalg.norm(p - truth, axis=-1)
+            err_rows.append(
+                {
+                    "Model": model_info(mname).label,
+                    "ADE": int(round(float(dists.mean() * 1000.0))),
+                    "FDE": int(round(float(dists[-1] * 1000.0))),
+                    "|dz|": int(round(float(np.abs(p[:, 2] - truth[:, 2]).mean() * 1000.0))),
+                }
+            )
+        st.caption(f"Errors at t = {t_cur} s (m)")
+        st.dataframe(
+            pd.DataFrame(err_rows),
+            hide_index=True,
+            width="stretch",
+            height=min(215, 38 + 35 * len(err_rows)),
+        )
+    else:
+        st.info("No prediction window at this frame (segment end < 120s or ground).")
+
+    alt_fig = altitude_profile_figure(
+        sdata,
+        windows,
+        chosen_aircraft,
+        t_cur,
+        predictions,
+        obs_len=data_cfg.obs_len,
+        pred_step=data_cfg.pred_step,
+        whatif_predictions=whatif_row,
+        height=180,
+        show_legend=False,
+    )
+    _chart(alt_fig, key=f"alt_prof_{sdata.key}_{chosen_aircraft}")
+
+    if row_idx is not None and predictions:
+        truth = windows.P_true[int(row_idx)]
+        win_preds = {m: arr[int(row_idx)] for m, arr in predictions.items()}
+        wh_fig = window_horizon_figure(
+            truth, win_preds, pred_step=data_cfg.pred_step, height=175, show_legend=False
+        )
+        _chart(wh_fig, key=f"wh_err_{sdata.key}_{chosen_aircraft}")
+
+
+@st.fragment
 def _render_simulation_tab(
     experiment: str,
     experiments: list[str],
@@ -304,7 +504,7 @@ def _render_simulation_tab(
     selected_models: list[str],
     data_cfg,
 ) -> None:
-    """Render the zero-scroll 3-column cockpit around the central 2D/3D simulation."""
+    """Render the zero-scroll 3-column cockpit around the runway-centred 2D/3D simulation."""
     catalog = _cached_catalog(str(cache_dir), split, tuple(data_cfg.weeks))
     if catalog.empty:
         st.warning("No scenes found in this split.")
@@ -314,12 +514,7 @@ def _render_simulation_tab(
     for mname, reason in issues.items():
         st.warning(f"{model_info(mname).label}: predictions unavailable ({reason})")
 
-    per_window_ade = {
-        mname: window_errors(pos, windows.P_true).mean(axis=-1)
-        for mname, pos in predictions.items()
-    }
-    fixed = figure_windows(cache_dir) if split == "val" else {}
-    hi = highlights(windows.meta, per_window_ade, fixed=fixed)
+    _, hi = _cached_ade_and_highlights(experiment, split, cache_dir, windows, predictions)
 
     left_col, center_col, right_col = st.columns([1.10, 2.40, 1.45], gap="medium")
 
@@ -351,7 +546,7 @@ def _render_simulation_tab(
         )
         st.session_state[skey_state] = chosen_scene
 
-        sdata = scene_data(windows, points, chosen_scene)
+        sdata = _cached_scene_data(str(cache_dir), split, chosen_scene, tuple(data_cfg.weeks))
         pred_aircraft = [aid for aid in sdata.tracks if len(sdata.window_times(aid)) > 0]
         if not pred_aircraft:
             pred_aircraft = list(sdata.tracks)
@@ -370,9 +565,9 @@ def _render_simulation_tab(
 
         view_mode = st.radio(
             "View",
-            ["2D", "3D", "Anim2D"],
+            ["2D", "3D"],
             horizontal=True,
-            format_func=lambda m: {"2D": "2D Map", "3D": "3D Airspace", "Anim2D": "Anim 2D"}[m],
+            format_func=lambda m: {"2D": "2D Map", "3D": "3D Airspace"}[m],
         )
 
         if hi:
@@ -384,6 +579,7 @@ def _render_simulation_tab(
                     lbl = _HIGHLIGHT_LABELS.get(kind, kind)
                     if b_cols[offset].button(lbl, key=f"hi_{split}_{kind}", width="stretch"):
                         _jump_to_window(wid, catalog, split)
+                        st.session_state["jump_seq"] = st.session_state.get("jump_seq", 0) + 1
                         st.rerun()
 
     # Valid frame bounds
@@ -398,9 +594,9 @@ def _render_simulation_tab(
         st.session_state[f_state] = default_t
         st.session_state[skey_slider] = default_t
 
-    # ---------------------------------------- CENTER: Time Scrubber + Main 2D/3D Map
+    # ---------------------------------------- CENTER: Timeline + Runway-Centred 2D/3D Map
     with center_col:
-        if view_mode != "Anim2D":
+        if view_mode == "3D":
             b1, b2, b3, b4, b5 = st.columns([0.85, 0.75, 0.75, 0.85, 4.8])
             cur_val = int(np.clip(st.session_state[f_state], t_min, t_max))
             step_delta: int | None = None
@@ -421,19 +617,21 @@ def _render_simulation_tab(
                 t_min <= int(st.session_state[skey_slider]) <= t_max
             ):
                 st.session_state[skey_slider] = cur_val
-            t_cur = b5.slider(
-                "Frame t (s)",
-                min_value=t_min,
-                max_value=t_max,
-                key=skey_slider,
-                label_visibility="collapsed",
+            t_cur = int(
+                b5.slider(
+                    "Frame t (s)",
+                    min_value=t_min,
+                    max_value=t_max,
+                    key=skey_slider,
+                    label_visibility="collapsed",
+                )
             )
-            st.session_state[f_state] = int(t_cur)
+            st.session_state[f_state] = t_cur
         else:
-            t_cur = int(st.session_state[f_state])
+            t_cur = int(np.clip(st.session_state[f_state], t_min, t_max))
 
         telem = aircraft_telemetry(sdata, windows, chosen_aircraft, t_cur)
-        whatif_preds: dict[str, np.ndarray] | None = None
+        whatif_preds_all: dict[str, np.ndarray] | None = None
         whatif_wind: tuple[float, float] | None = None
 
         with left_col:
@@ -475,18 +673,36 @@ def _render_simulation_tab(
                                 "Ridge/MLP/GRU/Transformer will respond live once trained."
                             )
                         elif use_whatif:
-                            row_idx = int(telem["window_row"])
-                            x_win = windows.X[row_idx : row_idx + 1]
-                            whatif_preds = {}
+                            whatif_preds_all = {}
                             whatif_wind = (new_wx, new_wy)
+                            win_rows = [
+                                sdata.lookup[(chosen_aircraft, int(wt))] for wt in valid_times
+                            ]
                             for run in wind_runs:
                                 try:
                                     mdl = _cached_model(str(run.run_dir), str(cache_dir))
-                                    x_mod = with_wind(
-                                        x_win, mdl.context.feature_names, new_wx, new_wy
-                                    )
-                                    off = mdl.predict(x_mod)[0]
-                                    whatif_preds[run.model] = windows.p_last[row_idx] + off
+                                    if view_mode == "2D" and win_rows:
+                                        x_mod = with_wind(
+                                            windows.X[win_rows],
+                                            mdl.context.feature_names,
+                                            new_wx,
+                                            new_wy,
+                                        )
+                                        offs = mdl.predict(x_mod)
+                                        full_pred = np.zeros_like(windows.P_true)
+                                        full_pred[win_rows] = (
+                                            windows.p_last[win_rows, None, :].astype(np.float64)
+                                            + offs
+                                        ).astype(np.float32)
+                                        whatif_preds_all[run.model] = full_pred
+                                    else:
+                                        row_idx = int(telem["window_row"])
+                                        x_win = windows.X[row_idx : row_idx + 1]
+                                        x_mod = with_wind(
+                                            x_win, mdl.context.feature_names, new_wx, new_wy
+                                        )
+                                        off = mdl.predict(x_mod)[0]
+                                        whatif_preds_all[run.model] = windows.p_last[row_idx] + off
                                 except Exception as exc:
                                     st.warning(f"{run.model}: {exc}")
                     else:
@@ -500,7 +716,11 @@ def _render_simulation_tab(
                             chosen_aircraft,
                             predictions,
                             obs_len=data_cfg.obs_len,
+                            pred_step=data_cfg.pred_step,
                             step_s=2,
+                            initial_t=t_cur,
+                            whatif_predictions=whatif_preds_all,
+                            whatif_wind=whatif_wind,
                         )
                         html_bytes = anim_fig.to_html(
                             include_plotlyjs=True,
@@ -542,19 +762,46 @@ def _render_simulation_tab(
                         st.rerun()
 
         if view_mode == "2D":
-            fig = scene_figure_2d(
-                sdata,
-                windows,
+            span_s = max(1, t_max - t_min)
+            step_s = 1 if span_s <= 200 else (2 if span_s <= 900 else 3)
+            anim_key = (
+                experiment,
+                split,
+                chosen_scene,
                 chosen_aircraft,
-                t_cur,
-                predictions,
-                obs_len=data_cfg.obs_len,
-                pred_step=data_cfg.pred_step,
-                whatif_predictions=whatif_preds,
-                whatif_wind=whatif_wind,
-                height=560,
+                tuple(sorted(predictions)),
+                whatif_wind,
+                st.session_state.get("jump_seq", 0),
             )
-        elif view_mode == "3D":
+            cached_anim = st.session_state.get("anim_2d_cache")
+            if cached_anim and cached_anim.get("key") == anim_key:
+                fig = cached_anim["fig"]
+            else:
+                fig = scene_animation_2d(
+                    sdata,
+                    windows,
+                    chosen_aircraft,
+                    predictions,
+                    obs_len=data_cfg.obs_len,
+                    pred_step=data_cfg.pred_step,
+                    step_s=step_s,
+                    initial_t=t_cur,
+                    whatif_predictions=whatif_preds_all,
+                    whatif_wind=whatif_wind,
+                    height=590,
+                )
+                st.session_state["anim_2d_cache"] = {"key": anim_key, "fig": fig}
+            _chart(fig, key=f"main_sim_2D_{chosen_scene}_{chosen_aircraft}")
+        else:
+            row_idx = telem.get("window_row")
+            whatif_row = (
+                {
+                    m: (arr[int(row_idx)] if arr.ndim == 3 else arr)
+                    for m, arr in whatif_preds_all.items()
+                }
+                if whatif_preds_all and row_idx is not None
+                else None
+            )
             fig = scene_figure_3d(
                 sdata,
                 windows,
@@ -564,86 +811,26 @@ def _render_simulation_tab(
                 obs_len=data_cfg.obs_len,
                 pred_step=data_cfg.pred_step,
                 camera_preset="side",
-                whatif_predictions=whatif_preds,
+                whatif_predictions=whatif_row,
                 whatif_wind=whatif_wind,
                 height=560,
             )
-        else:
-            fig = scene_animation_2d(
-                sdata,
-                windows,
-                chosen_aircraft,
-                predictions,
-                obs_len=data_cfg.obs_len,
-                step_s=2,
-            )
-        _chart(fig, key=f"main_sim_{view_mode}")
+            _chart(fig, key="main_sim_3D")
 
-    # ---------------------------------------- RIGHT: Telemetry + Window Errors + Synced Charts
+    # ---------------------------------------- RIGHT: Live-Synced Telemetry & Charts
     with right_col:
-        if telem.get("present"):
-            m1, m2, m3, m4 = st.columns(4)
-            m1.metric("Speed", f"{telem['speed_mps']:.0f} m/s", f"{telem['speed_kt']:.0f} kt")
-            m2.metric("Altitude", f"{telem['z_km']:.2f} km", f"{telem['z_ft']:.0f} ft")
-            m3.metric("Climb", f"{telem['climb_mps']:+.1f} m/s", f"{telem['climb_fpm']:+.0f} fpm")
-            ws = wind_summary(telem["wind_x"], telem["wind_y"])
-            m4.metric("Wind", f"{ws['speed_mps']:.1f} m/s", f"x={telem['wind_x']:+.1f}")
-
-            traffic_txt = (
-                f"With traffic ({telem['nearest_km']:.2f} km, {telem['n_other']} other)"
-                if telem["with_traffic"]
-                else f"Alone ({telem['n_other']} other in scene)"
-            )
-            st.caption(f"Traffic: {traffic_txt}")
-
-        row_idx = telem.get("window_row")
-        if row_idx is not None and predictions:
-            truth = windows.P_true[int(row_idx)]
-            err_rows = []
-            win_preds = {}
-            for mname, arr in predictions.items():
-                p = arr[int(row_idx)]
-                win_preds[mname] = p
-                dists = np.linalg.norm(p - truth, axis=-1)
-                err_rows.append(
-                    {
-                        "Model": model_info(mname).label,
-                        "ADE": int(round(float(dists.mean() * 1000.0))),
-                        "FDE": int(round(float(dists[-1] * 1000.0))),
-                        "|dz|": int(round(float(np.abs(p[:, 2] - truth[:, 2]).mean() * 1000.0))),
-                    }
-                )
-            st.caption("Errors at current frame (m)")
-            st.dataframe(
-                pd.DataFrame(err_rows),
-                hide_index=True,
-                width="stretch",
-                height=min(215, 38 + 35 * len(err_rows)),
-            )
-        else:
-            st.info("No prediction window at this frame (segment end < 120s or ground).")
-
-        alt_fig = altitude_profile_figure(
+        _render_right_panel(
             sdata,
             windows,
             chosen_aircraft,
-            t_cur,
+            f_state,
+            t_min,
+            t_max,
             predictions,
-            obs_len=data_cfg.obs_len,
-            pred_step=data_cfg.pred_step,
-            whatif_predictions=whatif_preds,
-            height=180,
-            show_legend=False,
+            data_cfg,
+            whatif_preds_all,
+            sync_from_2d=(view_mode == "2D"),
         )
-        _chart(alt_fig)
-
-        if row_idx is not None and predictions:
-            truth = windows.P_true[int(row_idx)]
-            win_preds = {m: arr[int(row_idx)] for m, arr in predictions.items()}
-            wh_fig = window_horizon_figure(
-                truth, win_preds, pred_step=data_cfg.pred_step, height=175, show_legend=False
-            )
-            _chart(wh_fig)
 
 
 # --------------------------------------------------------------------------- Tab 2: Results

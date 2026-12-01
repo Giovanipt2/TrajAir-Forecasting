@@ -235,6 +235,21 @@ def test_plots_and_plan_b_export(demo_workdir: Path, monkeypatch: pytest.MonkeyP
     true_f0 = next(tr for tr in anim.frames[0].data if tr.name == "True future (120 s)")
     assert len(true_f0.x) > 0
 
+    # Runway-centered bounds stay invariant across timestamps in both 2D and 3D
+    alt_t = int(sdata.window_times(aid)[-1])
+    fig2d_later = scene_figure_2d(sdata, windows, aid, alt_t, preds)
+    fig3d_later = scene_figure_3d(sdata, windows, aid, alt_t, preds)
+    assert list(fig2d.layout.xaxis.range) == list(fig2d_later.layout.xaxis.range)
+    assert list(fig2d.layout.yaxis.range) == list(fig2d_later.layout.yaxis.range)
+    assert list(fig3d.layout.scene.xaxis.range) == list(fig3d_later.layout.scene.xaxis.range)
+    assert list(fig3d.layout.scene.yaxis.range) == list(fig3d_later.layout.scene.yaxis.range)
+    from demo.core import RUNWAY
+
+    xr = fig2d.layout.xaxis.range
+    yr = fig2d.layout.yaxis.range
+    assert np.isclose(0.5 * (xr[0] + xr[1]), float(RUNWAY[:, 0].mean()))
+    assert np.isclose(0.5 * (yr[0] + yr[1]), float(RUNWAY[:, 1].mean()))
+
     summary = summary_table(runs_table(runs, "val"))
     hdf = horizon_table(runs, "val")
     gdf = grouped_table(runs, "val", "by_week")

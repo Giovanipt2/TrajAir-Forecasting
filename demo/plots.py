@@ -105,22 +105,38 @@ def _heading_deg(track: Any, t: int) -> float:
     return float(np.degrees(np.arctan2(dv[0], dv[1])))
 
 
-def _auto_bounds_2d(
-    points_xy: list[np.ndarray],
-    pad_km: float = 0.85,
-    min_span_km: float = 3.2,
+def _runway_centered_bounds(
+    scene: SceneData,
+    windows: WindowSet,
+    aircraft_id: int,
+    pad_km: float = 0.65,
+    min_half_km: float = 3.2,
 ) -> tuple[list[float], list[float]]:
-    """Compute tight square bounds [xmin, xmax], [ymin, ymax] including the runway."""
-    valid = [pts for pts in points_xy if len(pts) > 0]
-    valid.append(RUNWAY)
-    stacked = np.vstack(valid)
-    xmin, ymin = np.nanmin(stacked, axis=0)
-    xmax, ymax = np.nanmax(stacked, axis=0)
-    cx, cy = 0.5 * (xmin + xmax), 0.5 * (ymin + ymax)
-    half_x = max(0.5 * (xmax - xmin) + pad_km, 0.5 * min_span_km)
-    half_y = max(0.5 * (ymax - ymin) + pad_km, 0.5 * min_span_km)
-    half = max(half_x, half_y)
-    return [float(cx - half), float(cx + half)], [float(cy - half), float(cy + half)]
+    """Return fixed square bounds centred on the KBTP runway midpoint across the whole flight.
+
+    Because the bounds depend only on ``(scene, aircraft_id)`` rather than frame ``t``,
+    the runway stays pinned at the exact same screen position as the timeline advances.
+    """
+    cx = float(RUNWAY[:, 0].mean())
+    cy = float(RUNWAY[:, 1].mean())
+    pts = [RUNWAY]
+    track = scene.tracks.get(aircraft_id)
+    if track is not None and len(track.xyz):
+        pts.append(track.xyz[:, :2])
+    valid_times = scene.window_times(aircraft_id)
+    if len(valid_times):
+        win_rows = [scene.lookup[(aircraft_id, int(wt))] for wt in valid_times]
+        pts.append(windows.P_true[win_rows, :, :2].reshape(-1, 2))
+    stacked = np.vstack(pts)
+    finite = np.isfinite(stacked).all(axis=1)
+    if finite.any():
+        stacked = stacked[finite]
+        dx = float(np.max(np.abs(stacked[:, 0] - cx)))
+        dy = float(np.max(np.abs(stacked[:, 1] - cy)))
+        half = max(min_half_km, dx + pad_km, dy + pad_km)
+    else:
+        half = min_half_km
+    return [cx - half, cx + half], [cy - half, cy + half]
 
 
 def _layout_base(
@@ -498,7 +514,7 @@ def scene_figure_2d(
             )
         )
 
-    xr, yr = _auto_bounds_2d(bounds_pts)
+    xr, yr = _runway_centered_bounds(scene, windows, aircraft_id)
     week, source, scene_num = scene.key
     fig_title = (
         title or f"KBTP Top View — {week} · scene {scene_num} · {icao(aircraft_id)} · t={t}s"
@@ -506,7 +522,8 @@ def scene_figure_2d(
     fig.update_layout(
         **_layout_base(
             fig_title, height=height, legend_side="bottom", legend_y=-0.15, bottom_margin=92
-        )
+        ),
+        uirevision=f"2d_{scene.key}_{aircraft_id}",
     )
     fig.update_xaxes(title_text="x along runway (km)", range=xr, zeroline=True)
     fig.update_yaxes(
@@ -777,7 +794,7 @@ def scene_figure_3d(
         "top": {"eye": {"x": 0.0, "y": -0.01, "z": 2.4}},
     }
     cam = cameras.get(camera_preset, cameras["side"])
-    xr, yr = _auto_bounds_2d(bounds_pts)
+    xr, yr = _runway_centered_bounds(scene, windows, aircraft_id)
 
     week, source, scene_num = scene.key
     fig_title = (
@@ -794,6 +811,7 @@ def scene_figure_3d(
             "aspectmode": "manual",
             "aspectratio": {"x": 1.1, "y": 1.05, "z": 0.48},
             "camera": cam,
+            "uirevision": f"3d_{scene.key}_{aircraft_id}",
         },
     )
     return fig
@@ -806,13 +824,19 @@ def scene_animation_2d(
     predictions: dict[str, np.ndarray],
     *,
     obs_len: int = 11,
+    pred_step: int = 10,
     step_s: int = 2,
     past_trail_s: int = 180,
+    initial_t: int | None = None,
+    whatif_predictions: dict[str, np.ndarray] | None = None,
+    whatif_wind: tuple[float, float] | None = None,
+    height: int = 590,
 ) -> go.Figure:
-    """Build a self-contained animated 2D Plotly figure (for replay and Plan B HTML export).
+    """Build a merged interactive + animated 2D Plotly figure centred on the KBTP runway.
 
-    Every frame maintains the exact same trace count so Plotly's native Play/Pause and
-    time slider scrub smoothly offline with zero Python dependency.
+    Uses fast dict-backed animation frames, a red timeline slider, and Play/Stop buttons
+    so dragging or playing updates trajectories smoothly in the browser without moving the
+    runway or triggering Python reruns.
 
     Args:
         scene: Scene tracks and window lookup.
@@ -820,11 +844,17 @@ def scene_animation_2d(
         aircraft_id: Focused aircraft id.
         predictions: ``{model: array(N, T, 3)}`` absolute positions in km.
         obs_len: Observation window length in seconds.
+        pred_step: Seconds between predicted points.
         step_s: Seconds between animation frames.
         past_trail_s: Past trail duration in seconds.
+        initial_t: Optional starting timestamp ``t`` to open at.
+        whatif_predictions: Optional ``{model: array(T, 3) or (N, T, 3)}`` under modified
+            wind.
+        whatif_wind: Optional ``(wind_x, wind_y)`` to display on the wind badge.
+        height: Figure height in pixels.
 
     Returns:
-        Animated Plotly Figure with Play/Pause buttons and time slider.
+        Animated Plotly Figure with Play/Stop buttons and red timeline slider.
     """
     track = scene.tracks[aircraft_id]
     valid_times = scene.window_times(aircraft_id)
@@ -835,13 +865,22 @@ def scene_animation_2d(
     times = list(range(t_start, t_end + 1, max(1, step_s)))
     if not times or times[-1] != t_end:
         times.append(t_end)
+    if initial_t is not None and t_start <= int(initial_t) <= t_end and int(initial_t) not in times:
+        times = sorted([*times, int(initial_t)])
+    active_idx = (
+        times.index(int(initial_t)) if initial_t is not None and int(initial_t) in times else 0
+    )
+    active_t = times[active_idx]
     model_names = sorted(predictions, key=model_order)
+    whatif_names = sorted(whatif_predictions, key=model_order) if whatif_predictions else []
 
-    def frame_traces(t: int) -> list[go.Scatter]:
-        """Return the dynamic traces for frame ``t`` in a fixed order."""
-        traces: list[go.Scatter] = []
+    def frame_traces(t: int) -> list[dict[str, Any]]:
+        """Return lightweight trace dicts for frame ``t`` in a fixed order."""
+        traces: list[dict[str, Any]] = []
         # 1. Other aircraft positions at t
-        ox, oy, otext = [], [], []
+        ox: list[float] = []
+        oy: list[float] = []
+        otext: list[str] = []
         for other_id in scene.present_at(t):
             if other_id == aircraft_id:
                 continue
@@ -852,31 +891,33 @@ def scene_animation_2d(
                 oy.append(float(pos[1]))
                 otext.append(icao(other_id))
         traces.append(
-            go.Scatter(
-                x=ox,
-                y=oy,
-                mode="markers+text",
-                marker={"size": 8, "color": _OTHER_COLOR, "symbol": "triangle-up"},
-                text=otext,
-                textposition="top center",
-                textfont={"size": 9, "color": _OTHER_COLOR},
-                name="Other traffic",
-                legendrank=80,
-            )
+            {
+                "type": "scatter",
+                "x": ox,
+                "y": oy,
+                "mode": "markers+text",
+                "marker": {"size": 8, "color": _OTHER_COLOR, "symbol": "triangle-up"},
+                "text": otext,
+                "textposition": "top center",
+                "textfont": {"size": 9, "color": _OTHER_COLOR},
+                "name": "Other traffic",
+                "legendrank": 80,
+            }
         )
 
         # 2. Past track
         pmask = (track.frames >= t - past_trail_s) & (track.frames <= t)
         past_xyz = _break_gaps(track.frames[pmask], track.xyz[pmask])
         traces.append(
-            go.Scatter(
-                x=past_xyz[:, 0].tolist(),
-                y=past_xyz[:, 1].tolist(),
-                mode="lines",
-                line={"color": _PAST_COLOR, "width": 2.8},
-                name="Past track",
-                legendrank=20,
-            )
+            {
+                "type": "scatter",
+                "x": past_xyz[:, 0].tolist(),
+                "y": past_xyz[:, 1].tolist(),
+                "mode": "lines",
+                "line": {"color": _PAST_COLOR, "width": 2.8},
+                "name": "Past track",
+                "legendrank": 20,
+            }
         )
 
         # 3. True future (120 s)
@@ -889,15 +930,16 @@ def scene_animation_2d(
         else:
             tx, ty = [], []
         traces.append(
-            go.Scatter(
-                x=tx,
-                y=ty,
-                mode="lines+markers",
-                line={"color": _TRUE_COLOR, "width": 2.8, "dash": "dash"},
-                marker={"size": 6, "color": _TRUE_COLOR, "symbol": "circle-open"},
-                name="True future (120 s)",
-                legendrank=30,
-            )
+            {
+                "type": "scatter",
+                "x": tx,
+                "y": ty,
+                "mode": "lines+markers",
+                "line": {"color": _TRUE_COLOR, "width": 2.8, "dash": "dash"},
+                "marker": {"size": 6, "color": _TRUE_COLOR, "symbol": "circle-open"},
+                "name": "True future (120 s)",
+                "legendrank": 30,
+            }
         )
 
         # 4..K. Model predictions
@@ -911,16 +953,46 @@ def scene_animation_2d(
             else:
                 px, py = [], []
             traces.append(
-                go.Scatter(
-                    x=px,
-                    y=py,
-                    mode="lines+markers",
-                    line={"color": info.color, "width": 2.8},
-                    marker={"size": 6, "color": info.color},
-                    name=info.label,
-                    legendrank=40 + model_order(mname),
-                )
+                {
+                    "type": "scatter",
+                    "x": px,
+                    "y": py,
+                    "mode": "lines+markers",
+                    "line": {"color": info.color, "width": 2.8},
+                    "marker": {"size": 6, "color": info.color},
+                    "name": info.label,
+                    "legendrank": 40 + model_order(mname),
+                }
             )
+
+        # Optional live wind what-if traces
+        if whatif_predictions:
+            for mname in whatif_names:
+                info = model_info(mname)
+                arr = whatif_predictions[mname]
+                if arr.ndim == 3 and row is not None:
+                    p_last = windows.p_last[row]
+                    pred = arr[row]
+                    wx_pts = np.concatenate([[p_last[0]], pred[:, 0]]).tolist()
+                    wy_pts = np.concatenate([[p_last[1]], pred[:, 1]]).tolist()
+                elif arr.ndim == 2 and t == active_t and row is not None:
+                    p_last = windows.p_last[row]
+                    wx_pts = np.concatenate([[p_last[0]], arr[:, 0]]).tolist()
+                    wy_pts = np.concatenate([[p_last[1]], arr[:, 1]]).tolist()
+                else:
+                    wx_pts, wy_pts = [], []
+                traces.append(
+                    {
+                        "type": "scatter",
+                        "x": wx_pts,
+                        "y": wy_pts,
+                        "mode": "lines+markers",
+                        "line": {"color": info.color, "width": 2.5, "dash": "dot"},
+                        "marker": {"size": 7, "color": info.color, "symbol": "star"},
+                        "name": f"{info.label} (simulated wind)",
+                        "legendrank": 60 + model_order(mname),
+                    }
+                )
 
         # K+1. Focused aircraft marker
         idx = track.at(t)
@@ -928,115 +1000,131 @@ def scene_animation_2d(
         cy = [float(track.xyz[idx, 1])] if idx is not None else []
         heading = _heading_deg(track, t)
         traces.append(
-            go.Scatter(
-                x=cx,
-                y=cy,
-                mode="markers",
-                marker={
+            {
+                "type": "scatter",
+                "x": cx,
+                "y": cy,
+                "mode": "markers",
+                "marker": {
                     "size": 15,
                     "color": _PLANE_COLOR,
                     "symbol": "arrow-up",
                     "angle": heading,
                     "line": {"color": "#111111", "width": 1.2},
                 },
-                name=f"Our Plane: {icao(aircraft_id)}",
-                legendrank=70,
-            )
+                "name": f"Our Plane: {icao(aircraft_id)}",
+                "legendrank": 70,
+            }
         )
         return traces
 
-    # Base static trace (0: runway) then initial dynamic traces
-    fig = go.Figure()
-    wx, wy = _wind_at(scene, aircraft_id, times[0])
-    _add_airport_2d(fig, wx, wy)
-    n_static = len(fig.data)
-    for trace in frame_traces(times[0]):
-        fig.add_trace(trace)
+    base_fig = go.Figure()
+    wx, wy = whatif_wind if whatif_wind is not None else _wind_at(scene, aircraft_id, active_t)
+    _add_airport_2d(base_fig, wx, wy)
+    base_data = list(base_fig.data)
+    n_static = len(base_data)
+    initial_dyn = frame_traces(active_t)
+    dynamic_indices = list(range(n_static, n_static + len(initial_dyn)))
 
-    dynamic_indices = list(range(n_static, len(fig.data)))
-    frames = [go.Frame(data=frame_traces(t), name=str(t), traces=dynamic_indices) for t in times]
-    fig.frames = frames
-
-    bounds_pts = [track.xyz[:, :2]]
-    if len(valid_times):
-        win_rows = [scene.lookup[(aircraft_id, int(wt))] for wt in valid_times]
-        bounds_pts.append(windows.P_true[win_rows, :, :2].reshape(-1, 2))
-        for mname in model_names:
-            bounds_pts.append(predictions[mname][win_rows, :, :2].reshape(-1, 2))
-    xr, yr = _auto_bounds_2d(bounds_pts, pad_km=0.75)
-
+    xr, yr = _runway_centered_bounds(scene, windows, aircraft_id)
     week, source, scene_num = scene.key
-    fig.update_layout(
-        **_layout_base(
-            f"TrajAir Replay Animation — {week} · scene {scene_num} · {icao(aircraft_id)}",
-            height=580,
-            legend_side="bottom",
-            legend_y=-0.16,
-            bottom_margin=148,
-        ),
-        updatemenus=[
-            {
-                "type": "buttons",
-                "showactive": False,
-                "x": 0.0,
-                "y": -0.32,
-                "xanchor": "left",
-                "yanchor": "top",
-                "direction": "left",
-                "buttons": [
-                    {
-                        "label": "▶ Play",
-                        "method": "animate",
-                        "args": [
-                            None,
-                            {
-                                "frame": {"duration": 180, "redraw": False},
-                                "fromcurrent": True,
-                                "transition": {"duration": 0},
-                            },
-                        ],
-                    },
-                    {
-                        "label": "⏸ Pause",
-                        "method": "animate",
-                        "args": [
-                            [None],
-                            {
-                                "frame": {"duration": 0, "redraw": False},
-                                "mode": "immediate",
-                                "transition": {"duration": 0},
-                            },
-                        ],
-                    },
-                ],
-            }
-        ],
-        sliders=[
-            {
-                "active": 0,
-                "x": 0.16,
-                "len": 0.84,
-                "y": -0.32,
-                "pad": {"b": 10, "t": 10},
-                "currentvalue": {"prefix": "Frame t = ", "suffix": " s", "font": {"size": 12}},
-                "steps": [
-                    {
-                        "args": [
-                            [str(t)],
-                            {
-                                "frame": {"duration": 0, "redraw": False},
-                                "mode": "immediate",
-                                "transition": {"duration": 0},
-                            },
-                        ],
-                        "label": f"{t}",
-                        "method": "animate",
-                    }
-                    for t in times
-                ],
-            }
+    layout = _layout_base(
+        f"KBTP Top View — {week} · scene {scene_num} · {icao(aircraft_id)}",
+        height=height,
+        legend_side="bottom",
+        legend_y=-0.16,
+        bottom_margin=92,
+    )
+    layout["margin"]["t"] = 104
+    layout["uirevision"] = f"2d_{scene.key}_{aircraft_id}"
+    layout["updatemenus"] = [
+        {
+            "type": "buttons",
+            "showactive": False,
+            "x": 0.0,
+            "y": 1.025,
+            "xanchor": "left",
+            "yanchor": "bottom",
+            "direction": "left",
+            "bgcolor": "#ffffff",
+            "bordercolor": "#cbd5e1",
+            "borderwidth": 1,
+            "font": {"size": 11, "color": "#0f172a"},
+            "buttons": [
+                {
+                    "label": "▶ Play",
+                    "method": "animate",
+                    "args": [
+                        None,
+                        {
+                            "frame": {"duration": 150, "redraw": False},
+                            "fromcurrent": True,
+                            "transition": {"duration": 0},
+                        },
+                    ],
+                },
+                {
+                    "label": "⏹ Stop",
+                    "method": "animate",
+                    "args": [
+                        [None],
+                        {
+                            "frame": {"duration": 0, "redraw": False},
+                            "mode": "immediate",
+                            "transition": {"duration": 0},
+                        },
+                    ],
+                },
+            ],
+        }
+    ]
+    layout["sliders"] = [
+        {
+            "active": active_idx,
+            "x": 0.21,
+            "len": 0.79,
+            "y": 1.015,
+            "xanchor": "left",
+            "yanchor": "bottom",
+            "pad": {"b": 4, "t": 4},
+            "bgcolor": "#e2e8f0",
+            "activebgcolor": "#ff4b4b",
+            "bordercolor": "#ff4b4b",
+            "borderwidth": 1,
+            "tickcolor": "#94a3b8",
+            "font": {"size": 10, "color": "#475569"},
+            "currentvalue": {
+                "prefix": "Frame t = ",
+                "suffix": " s",
+                "font": {"size": 11.5, "color": "#dc2626"},
+                "offset": 6,
+            },
+            "steps": [
+                {
+                    "args": [
+                        [str(t)],
+                        {
+                            "frame": {"duration": 0, "redraw": False},
+                            "mode": "immediate",
+                            "transition": {"duration": 0},
+                        },
+                    ],
+                    "label": f"{t}",
+                    "method": "animate",
+                }
+                for t in times
+            ],
+        }
+    ]
+
+    fig = go.Figure(
+        data=[*base_data, *initial_dyn],
+        layout=layout,
+        frames=[
+            {"name": str(t), "data": frame_traces(t), "traces": dynamic_indices} for t in times
         ],
     )
+    fig.layout.annotations = base_fig.layout.annotations
     fig.update_xaxes(title_text="x along runway (km)", range=xr, zeroline=True)
     fig.update_yaxes(
         title_text="y across runway (km)",
