@@ -2,8 +2,9 @@
 
 An ensemble averages the predicted positions of completed runs; nothing is trained or fitted:
 
-- **members** are runs of one experiment (``main``), listed per model with their seeds in
-  ``configs/ensembles.yaml``;
+- **members** are runs of one experiment, listed per model with their seeds in
+  ``configs/ensembles.yaml`` (the file's default experiment, ``main``, unless the ensemble
+  names another one, e.g. ``abl_wind`` for the ensemble of the wind-free runs);
 - **weights** are equal per model family: the seeds of a model are averaged first, so a
   network with three seeds weighs as much as LightGBM's single run;
 - **no weight is learned on validation**, so an ensemble's validation score is as honest as
@@ -91,8 +92,10 @@ class EnsembleSpec:
 def load_ensemble_specs(path: Path = DEFAULT_ENSEMBLES_FILE) -> list[EnsembleSpec]:
     """Read and validate the ensemble definitions.
 
-    The file has two keys: ``experiment`` (the members' experiment) and ``ensembles``, a
-    mapping ``name -> {model: [seeds]}``.
+    The file has two keys: ``experiment`` (the members' default experiment) and
+    ``ensembles``, a mapping ``name -> {model: [seeds]}``. An ensemble whose members belong
+    to another experiment is written ``name -> {experiment: <name>, members: {model:
+    [seeds]}}``.
 
     Args:
         path: Definition file.
@@ -101,8 +104,9 @@ def load_ensemble_specs(path: Path = DEFAULT_ENSEMBLES_FILE) -> list[EnsembleSpe
         The ensembles, in file order.
 
     Raises:
-        ConfigError: If the file is missing or malformed: unknown keys, an invalid name, an
-            empty member list, invalid or repeated seeds, or fewer than two member runs.
+        ConfigError: If the file is missing or malformed: unknown keys, an invalid name or
+            experiment, an empty member list, invalid or repeated seeds, or fewer than two
+            member runs.
     """
     path = Path(path)
     if not path.is_file():
@@ -115,7 +119,17 @@ def load_ensemble_specs(path: Path = DEFAULT_ENSEMBLES_FILE) -> list[EnsembleSpe
         raise ConfigError(f"{path}: 'experiment' must be a non-empty string")
     if not isinstance(ensembles, dict) or not ensembles:
         raise ConfigError(f"{path}: 'ensembles' must be a non-empty mapping")
-    return [_parse_spec(path, name, members, experiment) for name, members in ensembles.items()]
+    specs = []
+    for name, entry in ensembles.items():
+        own_experiment, members = experiment, entry
+        if isinstance(entry, dict) and set(entry) == {"experiment", "members"}:
+            own_experiment, members = entry["experiment"], entry["members"]
+            if not isinstance(own_experiment, str) or not own_experiment:
+                raise ConfigError(
+                    f"{path}: ensemble '{name}': 'experiment' must be a non-empty string"
+                )
+        specs.append(_parse_spec(path, name, members, own_experiment))
+    return specs
 
 
 def _parse_spec(path: Path, name: Any, members: Any, experiment: str) -> EnsembleSpec:

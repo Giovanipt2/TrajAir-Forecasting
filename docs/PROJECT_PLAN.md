@@ -393,6 +393,7 @@ Added on 1 December, after the ablations: instead of training new models, we com
 **What.**
 - An ensemble predicts the average of its members' predicted positions.
 - Six ensembles of the main runs: three member sets (the three networks; the networks + LightGBM; the networks + LightGBM + k-NN) × two member choices (seed 1 of each network, or its three seeds).
+- A seventh ensemble has the composition of the best one (the three seeds of each network + LightGBM) with the runs trained **without wind** (ablation 1). It tells whether the two gains add up.
 - Each model weighs the same: its seeds are averaged first.
 - No weight is learned, and the members are fixed in advance (seed 1, not the best seed on validation). The validation score of an ensemble is therefore as honest as a single model's.
 
@@ -441,6 +442,10 @@ These come out of the design itself and are worth stating explicitly:
 - **A data discrepancy:** the dataset page says cubic interpolation, the released code uses linear.
 - **Barometric altitude:** what it is, how much its ground level moves between days, why targets and metrics are unaffected, and the altimeter correction (checked against the published pattern altitude) as future work.
 - **Variance vs. information:** the ensembles remove part of the error, mostly at short horizons (−10% at 10 s, −3% at 120 s on validation). The long-horizon error, *when* the aircraft turns, is not in the input, so no average removes it.
+- **Two remedies for the same variance:**
+  - removing the wind makes each model better;
+  - but it also makes the models more alike: their diversity falls by about a fifth;
+  - so the ensemble of the wind-free models gains little over the main one. Both remedies remove variance, so their gains overlap rather than add up.
 - **Future work, not tested:**
   - predicting several futures with probabilities: a K-mode head trained with a winner-takes-all loss, as in ASCENT, which would also make our numbers comparable with the published "best of 5";
   - a training loss closer to the metric: Euclidean distance or smooth L1 instead of MSE.

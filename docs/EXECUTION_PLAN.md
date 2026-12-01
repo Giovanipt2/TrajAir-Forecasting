@@ -566,13 +566,14 @@ Added on 1 Dec, after the ablations (Appendix D): the models are limited by the 
 
 - **Do:**
   - `configs/ensembles.yaml`: six ensembles of `main` runs, three member sets (MLP + GRU + Transformer; + LightGBM; + k-NN) × two member choices (seed 1 of each network; its three seeds);
+  - a seventh, `ens_nowind_dl_lgbm_s123`: the composition of `ens_dl_lgbm_s123` with the runs of `abl_wind` (the same models trained without wind). An ensemble may name its members' experiment (`{experiment: abl_wind, members: {...}}`);
   - an ensemble is the plain average of its members' predicted positions, with equal weight per model (a model's seeds are averaged first). No weight is fitted, and the one-run variants use seed 1, fixed in advance (never the best validation seed);
   - `trajair evaluate --experiment main --models lightgbm knn --split val` refits the two classical runs whose `model.joblib` is not local; a refit must reproduce the run's recorded validation ADE, otherwise nothing is saved;
   - `trajair ensemble --split val` writes `runs/ensembles/<name>/`:
     - `meta.json`: members, weights, summed parameters and training time;
     - `eval/<split>/metrics.json`: the run schema (§4.4) plus an `ambiguity` block (members' mean squared error − diversity = ensemble squared error, and the members' ADE);
     - `predictions/<split>.parquet`: local only.
-- **Done when:** the six ensembles have validation metrics. They then enter the test (3.1), cost (3.2), tables (3.3) and figures (3.4) next to the single models.
+- **Done when:** the ensembles have validation metrics. They then enter the test (3.1), cost (3.2), tables (3.3) and figures (3.4) next to the single models.
 
 ---
 
@@ -899,4 +900,14 @@ Append-only. Date · decision · why.
   | `abl_wind` | Transformer | 0.670 | — |
 
   The validation ranking holds: the four main models are tied, the ensembles are best (−4%) and removing wind helps every model. The test errors are about 0.035 km above validation. Constant velocity per week, test 1.81 / 1.86 / 1.89 / 1.83 against the published 1.79 / 1.90 / 1.92 / 1.82, which checks the pipeline.
+- 2026-12-01 · Ensemble of the wind-free runs, `ens_nowind_dl_lgbm_s123`: the composition of `ens_dl_lgbm_s123` (three seeds of each network + LightGBM, equal weight per model) with the runs of `abl_wind`; built on validation, then on test · it combines the two robust findings (ensembles, no wind) and had been left out of 2.6 by oversight. It is fully determined by the rules of 2.6 and the existing `abl_wind` runs, with no new training or tuning.
+
+  Results, against `ens_dl_lgbm_s123`:
+
+  | Split | `ens_nowind_dl_lgbm_s123` ADE / FDE | `ens_dl_lgbm_s123` ADE / FDE |
+  | --- | --- | --- |
+  | Validation | 0.610 / 1.228 | 0.609 / 1.216 |
+  | Test | 0.638 / 1.285 | 0.646 / 1.297 |
+
+  Without wind the members are better (mean ADE 0.636 vs. 0.641 on validation), but their diversity falls by about a fifth (0.080 → 0.067 km² on validation, 0.087 → 0.069 on test). The two gains largely overlap: both remove variance. The two ensembles tie on validation; whether the test gap is real is for 3.5.
 - _(next: profiling, aggregation, figures and intervals, 3.2–3.5)_
