@@ -1,0 +1,43 @@
+# Ensembles of already-trained runs (EXECUTION_PLAN step 2.6; decision record, Appendix D).
+# Built by `trajair ensemble --split val` (and `--split test` once main is unlocked) from the
+# members' saved predictions: nothing is trained or fitted.
+#
+# - Members are runs of `experiment`, listed as `model: [seeds]`.
+# - Each ensemble is the plain average of its members' predicted positions, with equal weight
+#   per model (the seeds of a model are averaged first; LightGBM and k-NN have a single run).
+# - Members are fixed before looking at any ensemble result: the one-run variants (`_s1`) use
+#   seed 1, never the best seed on validation, so nothing is selected on validation.
+# - Three member sets (deep learning; + LightGBM; + k-NN) x two member choices (seed 1; the
+#   three seeds) = six ensembles.
+experiment: main
+ensembles:
+  ens_dl_s1:
+    mlp: [1]
+    gru: [1]
+    transformer: [1]
+  ens_dl_s123:
+    mlp: [1, 2, 3]
+    gru: [1, 2, 3]
+    transformer: [1, 2, 3]
+  ens_dl_lgbm_s1:
+    mlp: [1]
+    gru: [1]
+    transformer: [1]
+    lightgbm: [1]
+  ens_dl_lgbm_s123:
+    mlp: [1, 2, 3]
+    gru: [1, 2, 3]
+    transformer: [1, 2, 3]
+    lightgbm: [1]
+  ens_dl_lgbm_knn_s1:
+    mlp: [1]
+    gru: [1]
+    transformer: [1]
+    lightgbm: [1]
+    knn: [1]
+  ens_dl_lgbm_knn_s123:
+    mlp: [1, 2, 3]
+    gru: [1, 2, 3]
+    transformer: [1, 2, 3]
+    lightgbm: [1]
+    knn: [1]

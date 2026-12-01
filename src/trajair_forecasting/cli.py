@@ -14,7 +14,11 @@ Every subcommand of the project is declared here. Implemented so far:
   study or the model YAML files (see ``tuning.optuna_search``), with ``--space wide`` and
   ``--timeout-min`` for the re-tuning;
 - the test lock of ``evaluate --split test`` (§4.6): refused unless the experiment has
-  ``test_unlocked: true``.
+  ``test_unlocked: true``; ``evaluate`` refits a classical run whose ``model.joblib`` is
+  missing (it must reproduce the recorded validation ADE);
+- ``ensemble`` (step 2.6): builds the ensembles of ``configs/ensembles.yaml`` from their
+  members' saved predictions (nothing is trained), with ``--dry-run`` and the same test lock
+  as the members' experiment.
 
 The other subcommands are stubs that print "not implemented yet" (with the step that will
 implement them) and exit with code 1, so that scripts never mistake them for a success.
@@ -39,6 +43,12 @@ from trajair_forecasting.config import (
 )
 from trajair_forecasting.data.cache import load_json, prepare_data
 from trajair_forecasting.data.download import DataIntegrityError, download_data
+from trajair_forecasting.evaluation.ensemble import (
+    DEFAULT_ENSEMBLES_FILE,
+    build_ensemble,
+    load_ensemble_specs,
+    plan_ensemble,
+)
 from trajair_forecasting.evaluation.evaluate import evaluate_run
 from trajair_forecasting.models import MODEL_CLASSES
 from trajair_forecasting.registry.run import list_runs, load_run
@@ -193,6 +203,25 @@ def build_parser() -> argparse.ArgumentParser:
     evaluate.add_argument("--split", choices=("val", "test"), default="val", help="default: val")
     evaluate.add_argument("--models", nargs="+", help="models to evaluate (default: every run)")
     evaluate.set_defaults(handler=_run_evaluate)
+
+    ensemble = subparsers.add_parser(
+        "ensemble",
+        help="average the predictions of trained runs (configs/ensembles.yaml)",
+        description=(
+            "Build the ensembles of configs/ensembles.yaml from their members' saved "
+            "predictions (step 2.6); nothing is trained or fitted. Members must have been "
+            "evaluated on the split first. The test split is refused unless the members' "
+            "experiment has test_unlocked: true."
+        ),
+    )
+    ensemble.add_argument("--split", choices=("val", "test"), default="val", help="default: val")
+    ensemble.add_argument("--names", nargs="+", help="ensembles to build (default: all)")
+    ensemble.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="print each ensemble's members, weights and planned action without writing",
+    )
+    ensemble.set_defaults(handler=_run_ensemble)
 
     profile = subparsers.add_parser(
         "profile",
@@ -443,6 +472,77 @@ def _run_evaluate(args: argparse.Namespace) -> int:
         print(
             f"evaluated {name} on {args.split}: ADE {overall['ade']:.3f} km, "
             f"FDE {overall['fde']:.3f} km ({metrics['n_windows']:,} windows)"
+        )
+    return 1 if failures else 0
+
+
+ENSEMBLE_NOTES: dict[str, str] = {
+    "build": "",
+    "rebuild": "same members; files rewritten with the same content",
+    "conflict": "the folder holds other members; use a new name",
+    "missing": "a member is not completed or has no predictions for the split",
+}
+"""Explanation printed next to each planned action by ``ensemble --dry-run``."""
+
+
+def _run_ensemble(args: argparse.Namespace) -> int:
+    """Run the ``ensemble`` subcommand.
+
+    Args:
+        args: Parsed command-line arguments.
+
+    Returns:
+        0 when every selected ensemble was built (or planned, with ``--dry-run``), 1
+        otherwise.
+    """
+    try:
+        specs = load_ensemble_specs(DEFAULT_ENSEMBLES_FILE)
+    except ConfigError as error:
+        print(f"trajair ensemble: {error}", file=sys.stderr)
+        return 1
+    known = [spec.name for spec in specs]
+    unknown = sorted(set(args.names or []) - set(known))
+    if unknown:
+        print(f"trajair ensemble: unknown ensembles {unknown}; known: {known}", file=sys.stderr)
+        return 1
+    selected = [spec for spec in specs if not args.names or spec.name in args.names]
+    for experiment_name in sorted({spec.experiment for spec in selected}):
+        try:
+            experiment = load_experiment_config(experiment_name)
+        except ConfigError as error:
+            print(f"trajair ensemble: {error}", file=sys.stderr)
+            return 1
+        if args.split == "test" and not experiment.test_unlocked:
+            print(
+                f"trajair ensemble: the test set of experiment '{experiment_name}' is locked "
+                "(test_unlocked: false). Unlocking is a human decision recorded in Appendix D.",
+                file=sys.stderr,
+            )
+            return 1
+
+    if args.dry_run:
+        for spec in selected:
+            plan = plan_ensemble(spec, args.split)
+            note = ENSEMBLE_NOTES[plan.action]
+            print(f"{plan.action:<9} {spec.name}" + (f"  ({note})" if note else ""))
+            for label, weight, ready in plan.members:
+                print(f"            {label:<26} weight {weight:.4f}{'' if ready else '  MISSING'}")
+        return 0
+
+    failures = 0
+    for spec in selected:
+        try:
+            metrics = build_ensemble(spec, args.split)
+        except (FileNotFoundError, ValueError) as error:
+            print(f"failed    {spec.name}: {error}", file=sys.stderr)
+            failures += 1
+            continue
+        overall, ambiguity = metrics["overall"], metrics["ambiguity"]
+        print(
+            f"built     {spec.name} on {args.split}: ADE {overall['ade']:.4f} km, "
+            f"FDE {overall['fde']:.4f} km ({len(ambiguity['members'])} member runs; "
+            f"members' mean ADE {ambiguity['ade_members_km']:.4f} km, "
+            f"diversity {ambiguity['diversity_km2']:.4f} km²)"
         )
     return 1 if failures else 0
 

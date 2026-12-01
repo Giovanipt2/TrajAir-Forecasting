@@ -1,5 +1,9 @@
-"""Tests of the classical baselines: Ridge, k-NN and LightGBM (EXECUTION_PLAN step 1.5)."""
+"""Tests of the classical baselines: Ridge, k-NN and LightGBM (EXECUTION_PLAN step 1.5).
 
+Also covers the refit of a classical run whose ``model.joblib`` is missing (step 2.6).
+"""
+
+import json
 import math
 import shutil
 from pathlib import Path
@@ -275,3 +279,24 @@ def test_classical_cli_tune_train_and_evaluate_end_to_end(workdir: Path) -> None
         assert (run_dir / "eval" / "val" / "metrics.json").is_file()
         assert (run_dir / "predictions" / "val.parquet").is_file()
         assert cli.main(["evaluate", "--experiment", "main", "--models", model_name]) == 0
+
+
+def test_evaluate_refits_a_classical_run_without_its_model_file(workdir: Path) -> None:
+    """A missing model.joblib is refitted (same metrics); a refit that differs is refused."""
+    assert cli.main(["train", "--experiment", "main", "--models", "ridge"]) == 0
+    run_dir = workdir / "runs" / "main" / "ridge" / "seed_1"
+    metrics_path = run_dir / "eval" / "val" / "metrics.json"
+    before = metrics_path.read_text()
+
+    (run_dir / "model.joblib").unlink()
+    assert cli.main(["evaluate", "--experiment", "main", "--models", "ridge"]) == 0
+    assert (run_dir / "model.joblib").is_file()
+    assert metrics_path.read_text() == before
+
+    (run_dir / "model.joblib").unlink()
+    meta_path = run_dir / "meta.json"
+    meta = json.loads(meta_path.read_text())
+    meta["best_val_ade"] += 0.01
+    meta_path.write_text(json.dumps(meta))
+    assert cli.main(["evaluate", "--experiment", "main", "--models", "ridge"]) == 1
+    assert not (run_dir / "model.joblib").exists()

@@ -5,6 +5,12 @@ into absolute positions (``p_last + offsets``), write ``predictions/<split>.parq
 compute ``eval/<split>/metrics.json`` with the functions of
 :mod:`trajair_forecasting.evaluation.metrics`. The test split is never evaluated here
 unless the command line has checked the experiment's test lock (§4.6).
+
+A classical run whose ``model.joblib`` is missing (the file is git-ignored, §4.7, so runs
+trained on another machine arrive without it) is **refitted** on its training windows with
+its own configuration before being evaluated (EXECUTION_PLAN 3.1, brought forward by step
+2.6). Classical fits are deterministic; the refit must reproduce the validation ADE recorded
+in the run's ``meta.json``, otherwise nothing is saved and the evaluation fails.
 """
 
 from pathlib import Path
@@ -19,7 +25,11 @@ from trajair_forecasting.data.windows import WindowSet
 from trajair_forecasting.evaluation.metrics import ade_by_horizon, grouped_metrics, overall_metrics
 from trajair_forecasting.models import build_model
 from trajair_forecasting.models.base import Forecaster, ModelContext
+from trajair_forecasting.models.classical import MODEL_FILENAME
 from trajair_forecasting.registry.run import RunRecord, prediction_columns
+
+REFIT_TOLERANCE_KM: float = 1e-6
+"""Largest accepted gap between a refit's validation ADE and the one recorded by the run."""
 
 
 def positions_table(ids: np.ndarray, positions: np.ndarray) -> pd.DataFrame:
@@ -102,7 +112,8 @@ def evaluate_run(
     """Evaluate a completed run on a split and write its predictions and metrics.
 
     The model is rebuilt from the run's configuration and restored with ``load`` (which, for
-    networks, loads ``best.pt``).
+    networks, loads ``best.pt``); a classical run without ``model.joblib`` is refitted first
+    (:func:`refit_classical`).
 
     Args:
         record: The run (from ``load_run``).
@@ -114,7 +125,8 @@ def evaluate_run(
         The metrics written to ``eval/<split>/metrics.json``.
 
     Raises:
-        ValueError: If the cache does not match the data the run was trained on.
+        ValueError: If the cache does not match the data the run was trained on, or a
+            refit does not reproduce the run.
     """
     config = record.config
     cache_dir, _ = prepare_data(config.data, data_root, cache_root or Path(data_root) / "cache")
@@ -127,9 +139,45 @@ def evaluate_run(
     model = build_model(
         config.model.name, config.model.params, ModelContext.from_cache(cache_dir, config.data)
     )
-    model.load(record.run_dir)
+    if config.model.family == "classical" and not (record.run_dir / MODEL_FILENAME).is_file():
+        refit_classical(model, record, cache_dir)
+    else:
+        model.load(record.run_dir)
     checkpoint = "best" if config.model.family == "deep" else "fitted"
     metrics, table = evaluate_model(model, load_window_set(cache_dir, split), split, checkpoint)
     record.write_predictions(split, table)
     record.write_metrics(split, metrics)
     return metrics
+
+
+def refit_classical(model: Forecaster, record: RunRecord, cache_dir: Path) -> None:
+    """Refit a classical run whose ``model.joblib`` is not available locally, then save it.
+
+    The model is fitted again on the run's training windows (``model`` is already built from
+    the run's configuration), and its validation ADE must match the run's recorded
+    ``best_val_ade`` within :data:`REFIT_TOLERANCE_KM`. Only then is ``model.joblib`` written
+    (it stays local, git-ignored); no tracked file of the run is changed.
+
+    Args:
+        model: Unfitted classical model built from the run's configuration.
+        record: The completed run.
+        cache_dir: Cache folder of the run's data.
+
+    Raises:
+        ValueError: If the run has no recorded validation ADE or the refit does not
+            reproduce it.
+    """
+    expected = record.meta.get("best_val_ade")
+    if expected is None:
+        raise ValueError(f"{record.run_dir}: no recorded validation ADE to check a refit against")
+    print(f"refitting {record.run_dir} (model.joblib missing; it stays local, git-ignored)")
+    val = load_window_set(cache_dir, "val")
+    model.fit(load_window_set(cache_dir, "train"), val, None)
+    metrics, _ = evaluate_model(model, val, "val", checkpoint="fitted")
+    refit_ade = metrics["overall"]["ade"]
+    if abs(refit_ade - expected) > REFIT_TOLERANCE_KM:
+        raise ValueError(
+            f"{record.run_dir}: the refit gives validation ADE {refit_ade:.6f} km, but the run "
+            f"recorded {expected:.6f} km; nothing was saved"
+        )
+    model.save(record.run_dir)
