@@ -37,6 +37,6 @@
   "stopped_by": "early_stopping",
   "train_time_s": 16.55,
   "profile": null,
-  "test_evaluated_at": null,
+  "test_evaluated_at": "2026-12-01T18:03:44+00:00",
   "trial_number": null
 }

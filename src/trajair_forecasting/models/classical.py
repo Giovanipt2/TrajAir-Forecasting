@@ -12,6 +12,7 @@ All three implement :class:`~trajair_forecasting.models.base.Forecaster` with
   coordinate (36) with early stopping on validation.
 """
 
+import ctypes
 import os
 import sys
 import uuid
@@ -42,6 +43,30 @@ KNN_WEIGHTS: tuple[str, ...] = ("uniform", "distance")
 
 MODEL_FILENAME = "model.joblib"
 """Local artefact written by :meth:`_ClassicalForecaster.save` (git-ignored)."""
+
+
+def limit_lightgbm_threads() -> None:
+    """Cap every OpenMP region of LightGBM at one thread, for the whole process.
+
+    On macOS, LightGBM and PyTorch each load their own OpenMP runtime (``libomp.dylib``).
+    The ``num_threads`` parameter of ``fit`` / ``predict`` does not reach every parallel
+    region: loading a saved model (``joblib.load`` of the boosters parses the trees in
+    parallel) crashes the process with a segmentation fault once PyTorch is loaded.
+    LightGBM's global limit (``LGBM_SetMaxThreads``, C API since 4.1) covers all of them
+    (EXECUTION_PLAN Appendix D, 1 Dec).
+    """
+    lgb.basic._LIB.LGBM_SetMaxThreads(ctypes.c_int(1))
+
+
+def lightgbm_max_threads() -> int:
+    """Return LightGBM's current global thread limit (``-1`` when none is set).
+
+    Returns:
+        The value of ``LGBM_GetMaxThreads``.
+    """
+    value = ctypes.c_int(0)
+    lgb.basic._LIB.LGBM_GetMaxThreads(ctypes.byref(value))
+    return value.value
 
 
 def flatten_features(X: np.ndarray, context: ModelContext) -> np.ndarray:
@@ -314,6 +339,8 @@ class LightGBM(_ClassicalForecaster):
         if isinstance(n_jobs, bool) or not isinstance(n_jobs, int) or n_jobs == 0 or n_jobs < -1:
             raise ValueError(f"n_jobs must be -1 or a positive integer, got {n_jobs!r}")
         self.n_jobs = n_jobs
+        if sys.platform == "darwin" and n_jobs == 1:
+            limit_lightgbm_threads()
 
     def _lgb_params(self) -> dict[str, Any]:
         """Build LightGBM training parameters."""

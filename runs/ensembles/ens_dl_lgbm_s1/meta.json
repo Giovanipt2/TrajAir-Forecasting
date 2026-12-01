@@ -29,7 +29,7 @@
   "n_params": 4916244,
   "train_time_s": 506.092,
   "created_at": "2026-12-01T13:36:46+00:00",
-  "test_evaluated_at": null,
+  "test_evaluated_at": "2026-12-01T18:03:56+00:00",
   "git_commit": "0bd46c469fb24dab67b7c436087c2bce9da46afd",
   "git_dirty": false
 }
