@@ -16,6 +16,8 @@ Every subcommand of the project is declared here. Implemented so far:
 - the test lock of ``evaluate --split test`` (§4.6): refused unless the experiment has
   ``test_unlocked: true``; ``evaluate`` refits a classical run whose ``model.joblib`` is
   missing (it must reproduce the recorded validation ADE);
+- ``aggregate`` (step 3.3): ``results/<experiment>_runs.csv`` / ``_summary.csv`` and the
+  LaTeX tables of ``report/tables/``, from the run and ensemble folders;
 - ``profile`` (step 3.2): latency and FLOPs of completed runs, written to ``meta.json``;
 - ``ensemble`` (step 2.6): builds the ensembles of ``configs/ensembles.yaml`` from their
   members' saved predictions (nothing is trained), with ``--dry-run`` and the same test lock
@@ -44,6 +46,7 @@ from trajair_forecasting.config import (
 )
 from trajair_forecasting.data.cache import load_json, prepare_data
 from trajair_forecasting.data.download import DataIntegrityError, download_data
+from trajair_forecasting.evaluation.aggregate import aggregate
 from trajair_forecasting.evaluation.ensemble import (
     DEFAULT_ENSEMBLES_FILE,
     build_ensemble,
@@ -246,7 +249,7 @@ def build_parser() -> argparse.ArgumentParser:
         description="Aggregate an experiment's runs into results and LaTeX tables (step 3.3).",
     )
     _experiment_option(aggregate)
-    aggregate.set_defaults(handler=_not_implemented("aggregate", "3.3"))
+    aggregate.set_defaults(handler=_run_aggregate)
 
     figures = subparsers.add_parser(
         "figures",
@@ -482,6 +485,26 @@ def _run_evaluate(args: argparse.Namespace) -> int:
             f"FDE {overall['fde']:.3f} km ({metrics['n_windows']:,} windows)"
         )
     return 1 if failures else 0
+
+
+def _run_aggregate(args: argparse.Namespace) -> int:
+    """Run the ``aggregate`` subcommand.
+
+    Args:
+        args: Parsed command-line arguments.
+
+    Returns:
+        0 when the results and tables were written, 1 otherwise.
+    """
+    try:
+        load_experiment_config(args.experiment)
+        written = aggregate(args.experiment)
+    except (ConfigError, ValueError) as error:
+        print(f"trajair aggregate: {error}", file=sys.stderr)
+        return 1
+    for path in written:
+        print(f"wrote     {path}")
+    return 0
 
 
 def _run_profile(args: argparse.Namespace) -> int:
