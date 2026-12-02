@@ -549,7 +549,7 @@ All three take `X` (B, 11, F) and return (B, 36), reshaped to (B, 12, 3).
   - each trial trains with seed 0, at most 60 epochs and patience 8, reporting validation ADE every epoch;
   - the study is stored in `runs/optuna_<model>/study.db`;
   - each trial writes a light run (`config.yaml`, `meta.json` with `trial_number`, `history.csv`; no checkpoints, no predictions);
-  - at the end, the best values are written to `configs/models/<model>.yaml`, and the Optuna history and parameter-importance plots go to `report/figures/optuna_<model>_*.png`.
+  - at the end, the best values are written to `configs/models/<model>.yaml`, and the Optuna history and parameter-importance plots go to `report/figures/optuna/<model>/` (`history.png`, `importances.png`).
 - **Search spaces:** see [Appendix A](#appendix-a--search-spaces).
 - **Parallelism:** each network's study runs on a different machine.
 - **Done when:** the three YAML files contain tuned values and the study files are committed.
@@ -969,4 +969,5 @@ Append-only. Date · decision · why.
   Why: the main tables compare every candidate evaluated on the test; a sum is the cost of running the members in sequence, which an ensemble needs.
 
   There is no LaTeX compiler on the reference machine, so the tables are checked structurally by the tests (same cell count in every row, balanced braces). They are compiled for the first time with the report (Phase 6).
+- 2026-12-02 · Optuna figures moved from `report/figures/optuna_<model>[_<experiment>]_*.png` to `report/figures/optuna/<model>/{history,importances}.png`; a study of another experiment goes to `optuna/<model>/<experiment>/` (e.g. `optuna/gru/abl_tuned_gru/`). The 14 existing files were moved with `git mv`, not regenerated, and `tune` writes the new paths · one folder per model keeps `report/figures/` readable; the experiment subfolder avoids a name clash for the networks, which have a main and an ablation study.
 - _(next: figures and intervals, 3.4–3.5)_

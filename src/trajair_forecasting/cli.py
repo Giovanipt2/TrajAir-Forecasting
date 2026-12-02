@@ -33,6 +33,7 @@ import argparse
 import math
 import sys
 from collections.abc import Callable, Sequence
+from pathlib import Path
 
 import optuna
 
@@ -59,7 +60,12 @@ from trajair_forecasting.models import MODEL_CLASSES
 from trajair_forecasting.registry.run import list_runs, load_run
 from trajair_forecasting.registry.state import plan_runs
 from trajair_forecasting.training.runner import train_fitted_model, train_network
-from trajair_forecasting.tuning.optuna_search import MAIN_EXPERIMENT, optuna_search, study_dir_for
+from trajair_forecasting.tuning.optuna_search import (
+    MAIN_EXPERIMENT,
+    optuna_search,
+    study_dir_for,
+    study_figures_dir,
+)
 from trajair_forecasting.tuning.search import grid_search
 from trajair_forecasting.tuning.spaces import GRIDS, OPTUNA_SPACES, SPACES
 from trajair_forecasting.utils.device import DEVICE_PREFERENCES, get_device
@@ -643,10 +649,9 @@ def _print_tune_plan(model: str, experiment: str = MAIN_EXPERIMENT) -> int:
     """
     if experiment == MAIN_EXPERIMENT:
         config_path = DEFAULT_CONFIG_DIR / "models" / f"{model}.yaml"
-        figures = f"report/figures/optuna_{model}_*.png"
     else:
         config_path = DEFAULT_CONFIG_DIR / "experiments" / f"{experiment}.yaml"
-        figures = f"report/figures/optuna_{model}_{experiment}_*.png"
+    figures = f"{study_figures_dir(model, experiment, Path('report') / 'figures')}/*.png"
     if model in GRIDS:
         grid = GRIDS[model]
         n_points = math.prod(len(values) for values in grid.values())

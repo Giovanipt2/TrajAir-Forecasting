@@ -199,7 +199,9 @@ def test_ablation_tuning_never_touches_the_main_study(
     assert not (tmp_path / "runs" / "optuna_mlp").exists()
     assert (config_dir / "models" / "mlp.yaml").read_bytes() == model_yaml
     assert result.config_path == exp_path
-    assert (tmp_path / "report" / "figures" / "optuna_mlp_abl_tuned_mlp_history.png").is_file()
+    assert (
+        tmp_path / "report" / "figures" / "optuna" / "mlp" / "abl_tuned_mlp" / "history.png"
+    ).is_file()
 
     overrides = yaml.safe_load(exp_path.read_text())["overrides"]
     assert overrides["train.noise_xy_km"] == 0.0035  # the data / training changes are kept
