@@ -121,8 +121,9 @@ def test_optuna_search_classical_writes_study_yaml_and_figures(
 
     assert result.storage_path == tmp_path / "runs" / "optuna_lightgbm" / "study.db"
     assert result.storage_path.is_file()
-    assert (tmp_path / "report" / "figures" / "optuna_lightgbm_history.png").is_file()
-    assert (tmp_path / "report" / "figures" / "optuna_lightgbm_importances.png").is_file()
+    figures = tmp_path / "report" / "figures" / "optuna" / "lightgbm"
+    assert (figures / "history.png").is_file()
+    assert (figures / "importances.png").is_file()
 
     updated = yaml.safe_load(result.config_path.read_text(encoding="utf-8"))
     for key, val in result.best_params.items():

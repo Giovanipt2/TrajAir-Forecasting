@@ -9,8 +9,8 @@
   each epoch for pruning.
 
 At the end, the best hyperparameters are written to ``configs/models/<model>.yaml`` and
-the history / importance plots are saved under ``report/figures/``. The test split is
-never used.
+the history / importance plots are saved as ``report/figures/optuna/<model>/history.png`` and
+``importances.png`` (:func:`study_figures_dir`). The test split is never used.
 
 **Other experiments never touch the main study or the model YAML files.** With
 ``--experiment <name>`` other than ``main`` (ablation re-tuning, Phase 4), the experiment
@@ -20,7 +20,8 @@ must list a single model, and:
 - the best values are written to the ``overrides`` of ``configs/experiments/<name>.yaml``
   (``model.params.<key>`` and ``train.<key>``), so the experiment file records everything
   it changes;
-- the plots are ``report/figures/optuna_<model>_<name>_*.png``.
+- the plots go to ``report/figures/optuna/<model>/<name>/`` (``history.png``,
+  ``importances.png``).
 
 ``space="wide"`` samples the larger network spaces of the re-tuning, and ``timeout_min``
 stops the study after that many minutes even if fewer trials ran. When the training
@@ -232,12 +233,12 @@ def optuna_search(
     if experiment == MAIN_EXPERIMENT:
         config_path = config_dir / "models" / f"{model}.yaml"
         _write_optuna_params(config_path, model, best_model_params, best_train_params)
-        stem = f"optuna_{model}"
     else:
         config_path = config_dir / "experiments" / f"{experiment}.yaml"
         _write_experiment_overrides(config_path, model, best_model_params, best_train_params)
-        stem = f"optuna_{model}_{experiment}"
-    figure_paths = _save_study_figures(study, stem, Path(report_dir) / "figures")
+    figure_paths = _save_study_figures(
+        study, study_figures_dir(model, experiment, Path(report_dir) / "figures")
+    )
     return OptunaResult(
         model=model,
         best_params=best_params,
@@ -403,13 +404,30 @@ def _write_experiment_overrides(
     atomic_write_text(path, header + yaml.safe_dump(content, sort_keys=False))
 
 
-def _save_study_figures(study: optuna.Study, stem: str, figures_dir: Path) -> tuple[Path, ...]:
+def study_figures_dir(model: str, experiment: str, figures_root: Path) -> Path:
+    """Return the folder of a study's history and importance plots.
+
+    Args:
+        model: Tuned model.
+        experiment: Experiment of the study.
+        figures_root: Root of the report figures (``report/figures``).
+
+    Returns:
+        ``<figures_root>/optuna/<model>`` for the main study, and
+        ``<figures_root>/optuna/<model>/<experiment>`` for the study of another experiment
+        (a model can have both, e.g. ``optuna/gru`` and ``optuna/gru/abl_tuned_gru``).
+    """
+    folder = Path(figures_root) / "optuna" / model
+    return folder if experiment == MAIN_EXPERIMENT else folder / experiment
+
+
+def _save_study_figures(study: optuna.Study, figures_dir: Path) -> tuple[Path, ...]:
     """Save Optuna optimization history and parameter importances to PNG files.
 
     Args:
         study: Finished study.
-        stem: File-name stem (``optuna_<model>`` or ``optuna_<model>_<experiment>``).
-        figures_dir: Folder of the figures.
+        figures_dir: Folder of the study's figures (:func:`study_figures_dir`); the files
+            are ``history.png`` and ``importances.png``.
 
     Returns:
         The saved files.
@@ -418,7 +436,7 @@ def _save_study_figures(study: optuna.Study, stem: str, figures_dir: Path) -> tu
     figures_dir.mkdir(parents=True, exist_ok=True)
     saved: list[Path] = []
 
-    history_path = figures_dir / f"{stem}_history.png"
+    history_path = figures_dir / "history.png"
     ax = plot_optimization_history(study)
     fig = ax.get_figure()
     if fig is not None:
@@ -429,7 +447,7 @@ def _save_study_figures(study: optuna.Study, stem: str, figures_dir: Path) -> tu
     completed = [t for t in study.trials if t.state == optuna.trial.TrialState.COMPLETE]
     if len(completed) >= 2:
         try:
-            importances_path = figures_dir / f"{stem}_importances.png"
+            importances_path = figures_dir / "importances.png"
             ax = plot_param_importances(study)
             fig = ax.get_figure()
             if fig is not None:

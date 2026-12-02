@@ -16,6 +16,8 @@ Every subcommand of the project is declared here. Implemented so far:
 - the test lock of ``evaluate --split test`` (§4.6): refused unless the experiment has
   ``test_unlocked: true``; ``evaluate`` refits a classical run whose ``model.joblib`` is
   missing (it must reproduce the recorded validation ADE);
+- ``aggregate`` (step 3.3): ``results/<experiment>_runs.csv`` / ``_summary.csv`` and the
+  LaTeX tables of ``report/tables/``, from the run and ensemble folders;
 - ``profile`` (step 3.2): latency and FLOPs of completed runs, written to ``meta.json``;
 - ``ensemble`` (step 2.6): builds the ensembles of ``configs/ensembles.yaml`` from their
   members' saved predictions (nothing is trained), with ``--dry-run`` and the same test lock
@@ -31,6 +33,7 @@ import argparse
 import math
 import sys
 from collections.abc import Callable, Sequence
+from pathlib import Path
 
 import optuna
 
@@ -44,6 +47,7 @@ from trajair_forecasting.config import (
 )
 from trajair_forecasting.data.cache import load_json, prepare_data
 from trajair_forecasting.data.download import DataIntegrityError, download_data
+from trajair_forecasting.evaluation.aggregate import aggregate
 from trajair_forecasting.evaluation.ensemble import (
     DEFAULT_ENSEMBLES_FILE,
     build_ensemble,
@@ -56,7 +60,12 @@ from trajair_forecasting.models import MODEL_CLASSES
 from trajair_forecasting.registry.run import list_runs, load_run
 from trajair_forecasting.registry.state import plan_runs
 from trajair_forecasting.training.runner import train_fitted_model, train_network
-from trajair_forecasting.tuning.optuna_search import MAIN_EXPERIMENT, optuna_search, study_dir_for
+from trajair_forecasting.tuning.optuna_search import (
+    MAIN_EXPERIMENT,
+    optuna_search,
+    study_dir_for,
+    study_figures_dir,
+)
 from trajair_forecasting.tuning.search import grid_search
 from trajair_forecasting.tuning.spaces import GRIDS, OPTUNA_SPACES, SPACES
 from trajair_forecasting.utils.device import DEVICE_PREFERENCES, get_device
@@ -246,7 +255,7 @@ def build_parser() -> argparse.ArgumentParser:
         description="Aggregate an experiment's runs into results and LaTeX tables (step 3.3).",
     )
     _experiment_option(aggregate)
-    aggregate.set_defaults(handler=_not_implemented("aggregate", "3.3"))
+    aggregate.set_defaults(handler=_run_aggregate)
 
     figures = subparsers.add_parser(
         "figures",
@@ -484,6 +493,26 @@ def _run_evaluate(args: argparse.Namespace) -> int:
     return 1 if failures else 0
 
 
+def _run_aggregate(args: argparse.Namespace) -> int:
+    """Run the ``aggregate`` subcommand.
+
+    Args:
+        args: Parsed command-line arguments.
+
+    Returns:
+        0 when the results and tables were written, 1 otherwise.
+    """
+    try:
+        load_experiment_config(args.experiment)
+        written = aggregate(args.experiment)
+    except (ConfigError, ValueError) as error:
+        print(f"trajair aggregate: {error}", file=sys.stderr)
+        return 1
+    for path in written:
+        print(f"wrote     {path}")
+    return 0
+
+
 def _run_profile(args: argparse.Namespace) -> int:
     """Run the ``profile`` subcommand on the completed runs of an experiment.
 
@@ -620,10 +649,9 @@ def _print_tune_plan(model: str, experiment: str = MAIN_EXPERIMENT) -> int:
     """
     if experiment == MAIN_EXPERIMENT:
         config_path = DEFAULT_CONFIG_DIR / "models" / f"{model}.yaml"
-        figures = f"report/figures/optuna_{model}_*.png"
     else:
         config_path = DEFAULT_CONFIG_DIR / "experiments" / f"{experiment}.yaml"
-        figures = f"report/figures/optuna_{model}_{experiment}_*.png"
+    figures = f"{study_figures_dir(model, experiment, Path('report') / 'figures')}/*.png"
     if model in GRIDS:
         grid = GRIDS[model]
         n_points = math.prod(len(values) for values in grid.values())

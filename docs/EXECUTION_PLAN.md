@@ -549,7 +549,7 @@ All three take `X` (B, 11, F) and return (B, 36), reshaped to (B, 12, 3).
   - each trial trains with seed 0, at most 60 epochs and patience 8, reporting validation ADE every epoch;
   - the study is stored in `runs/optuna_<model>/study.db`;
   - each trial writes a light run (`config.yaml`, `meta.json` with `trial_number`, `history.csv`; no checkpoints, no predictions);
-  - at the end, the best values are written to `configs/models/<model>.yaml`, and the Optuna history and parameter-importance plots go to `report/figures/optuna_<model>_*.png`.
+  - at the end, the best values are written to `configs/models/<model>.yaml`, and the Optuna history and parameter-importance plots go to `report/figures/optuna/<model>/` (`history.png`, `importances.png`).
 - **Search spaces:** see [Appendix A](#appendix-a--search-spaces).
 - **Parallelism:** each network's study runs on a different machine.
 - **Done when:** the three YAML files contain tuned values and the study files are committed.
@@ -606,13 +606,19 @@ Added on 1 Dec, after the ablations (Appendix D): the models are limited by the 
   - Ensembles (2.6) are not measured: their cost is the sum of their members' (parameters, FLOPs, latency with the members run one after another, training time).
 - **Done when:** every `meta.json` of `main` and `abl_wind` has its `profile` block (runs already profiled are skipped unless `--force`).
 
-### [ ] 3.3 Aggregation and tables
+### [x] 3.3 Aggregation and tables
 
 - **Do:** `trajair aggregate --experiment main` writes:
   - `results/main_runs.csv`: one row per run;
   - `results/main_summary.csv`: per model, mean ± std over seeds, global and per week, validation and test;
   - LaTeX tables in `report/tables/`: main results, per-week results, cost.
   - The ensembles of `runs/ensembles/` are extra rows (one row each, no seed spread), with their summed cost.
+- **Format:**
+  - **Tables** (`main_results.tex`, `main_per_week.tex`, `main_cost.tex`): booktabs `tabular` fragments, `\input` by the report inside a `table` that carries the caption.
+  - **Rows:** the models in ladder order, then the ensembles in the order of `configs/ensembles.yaml`.
+  - **Errors:** mean ± std over seeds (std with `ddof = 1`); the best mean of each error column is in bold.
+  - **Latencies:** median over seeds (3.2).
+  - **Inputs:** everything is read from `meta.json` and `eval/*/metrics.json`; nothing is recomputed from predictions.
 
 ### [ ] 3.4 Figures and analyses (`trajair figures`)
 
@@ -951,4 +957,17 @@ Append-only. Date · decision · why.
   - For one window, the CPU beats the MPS for every network: the copies to and from the device dominate.
   - The MPS only pays off for batches.
   - Every model answers one aircraft in under 4 ms, far below the 1 s between two ADS-B positions.
-- _(next: aggregation, figures and intervals, 3.3–3.5)_
+- 2026-12-01 · Tables of the main experiment (3.3): `results/main_*.csv` and `report/tables/main_*.tex`.
+  - The main tables list all seven ensembles, the wind-free one included.
+  - An ensemble's cost is the sum of its members':
+    - parameters and training time;
+    - FLOPs, empty when a member has no FLOP count (k-NN, LightGBM);
+    - CPU latency with the members run one after another;
+    - MPS latency only for the ensembles made of networks.
+  - The generated tables carry no date, so regenerating them changes nothing unless a number changes.
+
+  Why: the main tables compare every candidate evaluated on the test; a sum is the cost of running the members in sequence, which an ensemble needs.
+
+  There is no LaTeX compiler on the reference machine, so the tables are checked structurally by the tests (same cell count in every row, balanced braces). They are compiled for the first time with the report (Phase 6).
+- 2026-12-02 · Optuna figures moved from `report/figures/optuna_<model>[_<experiment>]_*.png` to `report/figures/optuna/<model>/{history,importances}.png`; a study of another experiment goes to `optuna/<model>/<experiment>/` (e.g. `optuna/gru/abl_tuned_gru/`). The 14 existing files were moved with `git mv`, not regenerated, and `tune` writes the new paths · one folder per model keeps `report/figures/` readable; the experiment subfolder avoids a name clash for the networks, which have a main and an ablation study.
+- _(next: figures and intervals, 3.4–3.5)_

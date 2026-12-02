@@ -104,7 +104,6 @@ def test_missing_subcommand_is_a_usage_error() -> None:
 @pytest.mark.parametrize(
     "argv",
     [
-        ["aggregate", "--experiment", "main"],
         ["figures", "--experiment", "main"],
     ],
 )
