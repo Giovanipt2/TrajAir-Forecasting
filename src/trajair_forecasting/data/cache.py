@@ -165,13 +165,36 @@ def select_figure_windows(
     )
     climb = features.position[end_points, 2] - features.position[ends, 2]
     airborne = features.speed_mps[ends] > 20
+    return pick_windows_by_rule(ids, angle, climb, airborne)
+
+
+def pick_windows_by_rule(
+    ids: np.ndarray, angle: np.ndarray, climb: np.ndarray, airborne: np.ndarray
+) -> dict[str, str]:
+    """Pick a straight, a turning, a climbing and a descending window (the rule above).
+
+    Shared by the per-epoch figures (validation, :func:`select_figure_windows`) and the
+    report's qualitative flights (test, :mod:`trajair_forecasting.viz.plots`).
+
+    Args:
+        ids: Window ids.
+        angle: Heading change over the horizon (rad, absolute).
+        climb: Altitude change over the horizon (km).
+        airborne: Whether the window is airborne at ``t`` (speed above 20 m/s).
+
+    Returns:
+        ``{kind: window_id}`` for :data:`FIGURE_WINDOW_KINDS`, four distinct windows.
+
+    Raises:
+        ValueError: If there are fewer airborne windows than kinds.
+    """
     order = np.argsort(ids)
     table = pd.DataFrame({"id": ids, "angle": angle, "climb": climb, "airborne": airborne}).iloc[
         order
     ]
     table = table[table["airborne"]]
     if len(table) < len(FIGURE_WINDOW_KINDS):
-        raise ValueError("not enough airborne validation windows to pick the figure windows")
+        raise ValueError("not enough airborne windows to pick the figure windows")
 
     chosen: dict[str, str] = {}
 
