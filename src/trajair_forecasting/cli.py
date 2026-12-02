@@ -16,6 +16,8 @@ Every subcommand of the project is declared here. Implemented so far:
 - the test lock of ``evaluate --split test`` (§4.6): refused unless the experiment has
   ``test_unlocked: true``; ``evaluate`` refits a classical run whose ``model.joblib`` is
   missing (it must reproduce the recorded validation ADE);
+- ``intervals`` (step 3.5): scene-bootstrap intervals, paired comparisons and ablation
+  gains, from the saved predictions;
 - ``figures`` (step 3.4): the report figures of ``report/figures/{results,training,
   qualitative,ensembles}/``;
 - ``aggregate`` (step 3.3): ``results/<experiment>_runs.csv`` / ``_summary.csv`` and the
@@ -55,6 +57,7 @@ from trajair_forecasting.evaluation.ensemble import (
     plan_ensemble,
 )
 from trajair_forecasting.evaluation.evaluate import evaluate_run
+from trajair_forecasting.evaluation.intervals import write_intervals
 from trajair_forecasting.evaluation.profile import profile_run
 from trajair_forecasting.models import MODEL_CLASSES
 from trajair_forecasting.registry.run import list_runs, load_run
@@ -257,6 +260,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _experiment_option(aggregate)
     aggregate.set_defaults(handler=_run_aggregate)
+
+    intervals = subparsers.add_parser(
+        "intervals",
+        help="95%% intervals by scene bootstrap, paired comparisons and ablation gains",
+        description=(
+            "Compute the scene-bootstrap 95%% intervals of every candidate of the main tables, "
+            "the paired comparisons, and the validation gains of the ablations (step 3.5); "
+            "write results/main_intervals.csv, main_comparisons.csv, ablations.csv and their "
+            "tables. Reads the saved predictions (local files)."
+        ),
+    )
+    intervals.set_defaults(handler=_run_intervals)
 
     figures = subparsers.add_parser(
         "figures",
@@ -464,6 +479,25 @@ def _run_evaluate(args: argparse.Namespace) -> int:
             f"FDE {overall['fde']:.3f} km ({metrics['n_windows']:,} windows)"
         )
     return 1 if failures else 0
+
+
+def _run_intervals(args: argparse.Namespace) -> int:
+    """Run the ``intervals`` subcommand.
+
+    Args:
+        args: Parsed command-line arguments (unused).
+
+    Returns:
+        0 when the intervals were written, 1 otherwise.
+    """
+    try:
+        written = write_intervals()
+    except (ValueError, OSError, KeyError) as error:
+        print(f"trajair intervals: {error}", file=sys.stderr)
+        return 1
+    for path in written:
+        print(f"wrote     {path}")
+    return 0
 
 
 def _run_figures(args: argparse.Namespace) -> int:

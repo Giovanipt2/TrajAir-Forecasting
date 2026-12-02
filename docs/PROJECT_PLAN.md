@@ -349,6 +349,7 @@ The technical setup is defined in [EXECUTION_PLAN.md](EXECUTION_PLAN.md). These 
 **How results will be presented:**
 
 - **Main table:** model × (ADE, FDE, parameters, FLOPs, training time, inference time), for each week and for all weeks together, ± spread across seeds.
+- **Uncertainty:** every number comes with its spread over the 3 training seeds and a 95% interval over resampled scenes (flights); differences between models are tested in pairs.
 - **Error-by-horizon plot:** one line per model. The central figure of the report.
 - **Accuracy vs. cost plot:** ADE against inference time. Shows the best trade-off.
 - **Qualitative examples:** 5 real test flights, the same for every model, chosen by a fixed rule rather than by hand: a straight, a turning, a climbing and a descending flight, plus one where every model fails (top view and altitude profile).

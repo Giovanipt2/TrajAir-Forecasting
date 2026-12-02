@@ -105,6 +105,7 @@ def roots(tmp_path: Path) -> dict[str, Path]:
         "ensembles": runs / "ensembles",
         "cache": tmp_path / "cache",
         "figures": tmp_path / "figures",
+        "results": tmp_path / "results",
         "cache_dir": cache_dir,
     }
 
@@ -125,7 +126,12 @@ def test_flights_are_chosen_by_rule_and_distinct(roots: dict[str, Path]) -> None
 def test_make_figures_writes_every_figure(roots: dict[str, Path]) -> None:
     """Results, training, ensemble and qualitative figures, as non-empty PNG files."""
     written = make_figures(
-        "main", roots["runs"], roots["ensembles"], roots["cache"], roots["figures"]
+        "main",
+        roots["runs"],
+        roots["ensembles"],
+        roots["cache"],
+        roots["figures"],
+        roots["results"],
     )
 
     relative = sorted(str(p.relative_to(roots["figures"])) for p in written)
@@ -166,3 +172,38 @@ def test_cli_figures_fails_cleanly_without_runs(
     assert cli.main(["figures", "--experiment", "main"]) == 1
     assert "no completed run" in capsys.readouterr().err
     assert not (tmp_path / "report").exists()
+
+
+def test_interval_figures_are_drawn_from_the_csv_files(roots: dict[str, Path]) -> None:
+    """With the CSV files of ``trajair intervals``, the two interval figures are added."""
+    results = roots["results"]
+    results.mkdir()
+    rows = [
+        {
+            "split": split,
+            "a": "mlp",
+            "b": "lightgbm",
+            "comparison": "MLP − LightGBM",
+            "delta_ade": delta,
+            "delta_low": delta - 0.01,
+            "delta_high": delta + 0.01,
+        }
+        for split, delta in (("val", -0.002), ("test", 0.001))
+    ]
+    pd.DataFrame(rows).to_csv(results / "main_comparisons.csv", index=False)
+    gains = [
+        {"experiment": e, "model": m, "gain_km": g, "gain_low": g - 0.01, "gain_high": g + 0.01}
+        for e, m, g in (
+            ("abl_wind", "mlp", 0.004),
+            ("abl_hist60", "gru", -0.004),
+            ("abl_rich_mlp", "mlp", -0.04),
+        )
+    ]
+    pd.DataFrame(gains).to_csv(results / "ablations.csv", index=False)
+
+    written = make_figures(
+        "main", roots["runs"], roots["ensembles"], roots["cache"], roots["figures"], results
+    )
+
+    names = {str(p.relative_to(roots["figures"])) for p in written}
+    assert {"results/comparisons.png", "ablations/ablations.png"} <= names
