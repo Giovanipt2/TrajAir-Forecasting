@@ -1,0 +1,23 @@
+split,a,b,comparison,question,delta_ade,delta_low,delta_high,significant,share_scenes_a_better
+val,ens_dl_lgbm_s123,mlp,Ensemble: networks + LightGBM (3 seeds) − MLP,best ensemble vs. best single model,-0.0272153,-0.0343895,-0.0218339,True,0.859155
+val,ens_nowind_dl_lgbm_s123,ens_dl_lgbm_s123,"Ensemble: networks + LightGBM (3 seeds, no wind) − Ensemble: networks + LightGBM (3 seeds)",ensemble without vs. with wind,0.000771338,-0.00962569,0.0119173,False,0.535211
+val,mlp,lightgbm,MLP − LightGBM,network vs. LightGBM,-0.00389703,-0.0151502,0.00903093,False,0.549296
+val,gru,lightgbm,GRU − LightGBM,network vs. LightGBM,0.00174212,-0.017324,0.0239437,False,0.521127
+val,transformer,lightgbm,Transformer − LightGBM,network vs. LightGBM,0.00435482,-0.00652301,0.015852,False,0.380282
+val,gru,mlp,GRU − MLP,network vs. MLP,0.00563915,-0.0067123,0.0185295,False,0.450704
+val,transformer,mlp,Transformer − MLP,network vs. MLP,0.00825185,-2.20168e-05,0.0163819,False,0.464789
+val,abl_wind/lightgbm,lightgbm,"LightGBM, no wind − LightGBM",without vs. with wind,-0.00311571,-0.0101712,0.00547092,False,0.521127
+val,abl_wind/mlp,mlp,"MLP, no wind − MLP",without vs. with wind,-0.00177745,-0.0133628,0.00847749,False,0.56338
+val,abl_wind/gru,gru,"GRU, no wind − GRU",without vs. with wind,-0.0118725,-0.0364983,0.00751361,False,0.535211
+val,abl_wind/transformer,transformer,"Transformer, no wind − Transformer",without vs. with wind,-0.00449859,-0.0138003,0.00512147,False,0.577465
+test,ens_dl_lgbm_s123,mlp,Ensemble: networks + LightGBM (3 seeds) − MLP,best ensemble vs. best single model,-0.0266193,-0.0308326,-0.02276,True,0.76824
+test,ens_nowind_dl_lgbm_s123,ens_dl_lgbm_s123,"Ensemble: networks + LightGBM (3 seeds, no wind) − Ensemble: networks + LightGBM (3 seeds)",ensemble without vs. with wind,-0.00858227,-0.0165056,-0.000364467,True,0.519313
+test,mlp,lightgbm,MLP − LightGBM,network vs. LightGBM,-0.000908172,-0.009358,0.00749352,False,0.523605
+test,gru,lightgbm,GRU − LightGBM,network vs. LightGBM,0.00882218,0.0003076,0.0178851,True,0.407725
+test,transformer,lightgbm,Transformer − LightGBM,network vs. LightGBM,0.0103663,0.00194194,0.0195081,True,0.420601
+test,gru,mlp,GRU − MLP,network vs. MLP,0.00973035,0.00500488,0.0150975,True,0.377682
+test,transformer,mlp,Transformer − MLP,network vs. MLP,0.0112745,0.00428164,0.0194252,True,0.403433
+test,abl_wind/lightgbm,lightgbm,"LightGBM, no wind − LightGBM",without vs. with wind,-0.0128522,-0.0203871,-0.00527045,True,0.549356
+test,abl_wind/mlp,mlp,"MLP, no wind − MLP",without vs. with wind,-0.0108653,-0.0209336,-0.00110649,True,0.506438
+test,abl_wind/gru,gru,"GRU, no wind − GRU",without vs. with wind,-0.0198606,-0.0308881,-0.00928468,True,0.579399
+test,abl_wind/transformer,transformer,"Transformer, no wind − Transformer",without vs. with wind,-0.014184,-0.0217999,-0.00647661,True,0.579399

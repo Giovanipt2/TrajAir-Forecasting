@@ -88,7 +88,7 @@ TrajAir-Forecasting/
     registry/                    # run.py (RunRecord), checkpoint.py, state.py (skip/resume logic)
     training/                    # trainer.py, early_stopping.py, augment.py
     models/                      # base.py (Forecaster), physics.py, classical.py, mlp.py, gru.py, transformer.py
-    evaluation/                  # metrics.py, evaluate.py, common.py, ensemble.py, profile.py, aggregate.py
+    evaluation/                  # metrics.py, evaluate.py, common.py, ensemble.py, profile.py, aggregate.py, intervals.py
     tuning/                      # search.py, spaces.py
     viz/                         # plots.py (learning curves, horizon plots, trajectories)
   notebooks/
@@ -167,6 +167,7 @@ uv run trajair train     --experiment main --models ridge knn lightgbm constant_
 uv run trajair evaluate  --experiment main --split val         # (re)computes predictions + metrics from best checkpoints
 uv run trajair evaluate  --experiment main --split test        # refused unless test_unlocked: true
 uv run trajair ensemble  --split val                           # ensembles of configs/ensembles.yaml, from the members' saved predictions
+uv run trajair intervals                                       # 95% scene-bootstrap intervals, paired comparisons, ablation gains
 uv run trajair profile   --experiment main                     # latency; run on the reference M5 only
 uv run trajair aggregate --experiment main                     # results/*.csv + report/tables/*.tex
 uv run trajair figures   --experiment main                     # report/figures/*
@@ -640,9 +641,21 @@ Not figures:
 
 The ablation and paired-comparison figures need the intervals of 3.5 and are made there. Every figure is readable in black and white: each model has its own marker and line style as well as its colour.
 
-### [ ] 3.5 Confidence intervals by scene bootstrap (required since 1 Dec)
+### [x] 3.5 Confidence intervals by scene bootstrap (required since 1 Dec)
 
 Resample test scenes with replacement (1,000 times) and recompute each model's ADE, giving a 95% interval. It answers "is this difference real?" in the defence.
+
+**Do:** `trajair intervals` (after `evaluate` / `ensemble` on both splits; it reads the saved predictions), then `trajair figures --experiment main`. It writes:
+- `results/main_intervals.csv` and `report/tables/main_intervals.tex`: ADE and FDE of every candidate with its 95% interval, on validation and test;
+- `results/main_comparisons.csv` and `report/tables/main_comparisons.tex`: the paired comparisons, fixed by rule:
+  - best ensemble vs. the best single model on validation;
+  - the wind-free ensemble vs. the main one;
+  - each network vs. LightGBM;
+  - GRU and Transformer vs. MLP;
+  - each `abl_wind` model vs. its `main` run;
+- `results/ablations.csv` and `report/tables/ablations.tex`: the validation gain of every ablation over its reference, on the common windows, with its interval and the gains alone / with traffic.
+
+The resampling uses a fixed seed (0), and the same draws serve every model.
 
 - Scenes, not windows, are resampled: consecutive evaluation windows (1 s apart) are nearly identical, and the scene is the independent unit (the same reason the splits are made by scene).
 - Comparisons are **paired**: the per-window difference between two models is resampled, so the difficulty both share cancels out.
@@ -998,4 +1011,26 @@ Append-only. Date · decision · why.
   - **Ensemble decomposition:** drawn as dots joined by a segment, not bars on a truncated axis.
 
   Why: readable differences between the learned models without a misleading axis.
-- _(next: intervals and their figures, 3.5)_
+- 2026-12-02 · Scene-bootstrap intervals (3.5):
+  - **Resampling:** 1,000 resamples of the scenes, fixed seed 0, the same draws for every model; interval = 2.5–97.5 percentiles.
+  - **Networks:** the per-window error is averaged over the seeds (the mean of the errors, not the error of the mean prediction, which would be an ensemble).
+  - **Comparisons:** paired, with the pairs fixed by rule; the best single model is chosen on validation.
+  - **Ablations:** on validation and the common windows, against `main` (networks) or `abl_ref` (LightGBM).
+  - **Format:** the tables are plain ASCII for pdfLaTeX (the Unicode minus becomes `$-$`).
+
+  Why:
+  - the scene is the independent unit (consecutive windows are nearly identical);
+  - shared draws make the intervals of different models comparable;
+  - pairing cancels the difficulty two models share.
+- 2026-12-02 · Interval results (3.5); test: 147,485 windows from 233 scenes; validation: 57,006 windows from 71 scenes.
+  - **Ensemble vs. best single model (MLP):** −0.027 km on both splits, [−0.031, −0.023] on test; the ensemble is better in 77% of the test scenes.
+  - **Main models:**
+    - on validation, no pair of main models differs significantly;
+    - on test, MLP ≈ LightGBM (−0.001 [−0.009, +0.007]), while GRU and Transformer are about 0.01 km worse than both (significant).
+  - **Wind:**
+    - on test, removing wind helps all four models (−0.011 to −0.020, significant);
+    - on the full validation set, none of these gains is significant, whereas on the common windows of the ablations it is significant for GRU and Transformer (same numbers as the ad-hoc analysis of 1 Dec);
+    - the wind-free ensemble ties the main one on validation (+0.001 [−0.010, +0.012]) and is 0.009 km better on test, with an interval that barely excludes 0 ([−0.017, −0.0004]).
+  - **Reading:** with 233 test scenes the intervals are narrower than on validation; differences of about 0.01 km between models are at the edge of what the data can resolve.
+- 2026-12-02 · Phase 4 follow-up 3 closed: the scene bootstrap and the alone / with-traffic split of the ablations are in the pipeline (`trajair intervals`, `results/ablations.csv`), and the combined ablation figure is `report/figures/ablations/ablations.png` · the numbers of 1 Dec came from ad-hoc scripts; they are reproduced by the pipeline (e.g. GRU without wind +0.019 [+0.002, +0.042] km).
+- _(next: report, demo, slides; Phases 5–7)_

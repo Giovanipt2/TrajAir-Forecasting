@@ -17,12 +17,17 @@ File                                      Question
 per flight)
 ``ensembles/decomposition.png``           why does an ensemble help, and when does a member
                                           hurt? (members' error − diversity)
+``results/comparisons.png``               is a difference real? (paired differences with their
+                                          95% scene intervals, step 3.5)
+``ablations/ablations.png``               which ablation helps which model? (validation gain
+                                          with its 95% interval, step 3.5)
 ========================================  ===================================================
 
 The horizontal / vertical error split and the per-week results are tables (step 3.3), not
-figures, and the ablation and paired-comparison figures come with the intervals of step
-3.5 (EXECUTION_PLAN Appendix D, 2 Dec). Every figure stays readable in black and white:
-each model has its own marker and line style as well as its colour.
+figures (EXECUTION_PLAN Appendix D, 2 Dec). The last two figures are drawn from the CSV files
+of ``trajair intervals`` and are skipped when those files do not exist yet. Every figure stays
+readable in black and white: each model has its own marker and line style as well as its
+colour.
 
 **Qualitative flights** are chosen by rule, not by hand: the same rule as the per-epoch
 training figures (:func:`~trajair_forecasting.data.cache.pick_windows_by_rule`: a straight,
@@ -50,6 +55,7 @@ from trajair_forecasting.data.cache import (  # noqa: E402
     pick_windows_by_rule,
 )
 from trajair_forecasting.evaluation.aggregate import (  # noqa: E402
+    DEFAULT_RESULTS_DIR,
     MODEL_LABELS,
     MODEL_ORDER,
     NETWORKS,
@@ -98,6 +104,48 @@ STYLES: dict[str, dict[str, Any]] = {
 
 HORIZON_STEP_S = 10
 """Seconds between two predicted points."""
+
+ABLATION_ROWS: tuple[str, ...] = (
+    "history 30 s",
+    "history 60 s",
+    "nearest aircraft",
+    "noise 0.5× jitter",
+    "noise 1× jitter",
+    "noise 2× jitter",
+    "no wind",
+    "combination of winners",
+    "rich, main hyperparameters",
+    "rich, re-tuned",
+)
+"""Rows of the ablation figure, in the order of the staged design (Phase 4)."""
+
+
+def ablation_label(experiment: str) -> str:
+    """Describe an ablation experiment for the figure.
+
+    The ``abl_rich_<model>`` experiments share one row, as do ``abl_tuned_<model>`` and
+    ``abl_combo_<model>``: each holds a single model.
+    """
+    fixed = {
+        "abl_hist30": "history 30 s",
+        "abl_hist60": "history 60 s",
+        "abl_neighbor": "nearest aircraft",
+        "abl_noise_1": "noise 0.5× jitter",
+        "abl_noise_2": "noise 1× jitter",
+        "abl_noise_3": "noise 2× jitter",
+        "abl_wind": "no wind",
+    }
+    if experiment in fixed:
+        return fixed[experiment]
+    for prefix, label in (
+        ("abl_combo_", "combination of winners"),
+        ("abl_rich_", "rich, main hyperparameters"),
+        ("abl_tuned_", "rich, re-tuned"),
+    ):
+        if experiment.startswith(prefix):
+            return label
+    return experiment
+
 
 OFF_SCALE_FACTOR = 1.2
 """Accuracy vs. latency: models above this multiple of the best test ADE are off scale."""
@@ -466,6 +514,7 @@ def make_figures(
     ensembles_root: Path = DEFAULT_ENSEMBLES_ROOT,
     cache_root: Path = DEFAULT_CACHE_ROOT,
     figures_dir: Path = DEFAULT_FIGURES_DIR,
+    results_dir: Path = DEFAULT_RESULTS_DIR,
 ) -> list[Path]:
     """Write the report figures of an experiment.
 
@@ -475,6 +524,7 @@ def make_figures(
         ensembles_root: Root folder of the ensembles.
         cache_root: Root of the caches (test windows of the qualitative flights).
         figures_dir: Root of the report figures.
+        results_dir: Folder of the CSV files of ``trajair intervals`` (step 3.5).
 
     Returns:
         The written files.
@@ -509,6 +559,12 @@ def make_figures(
             plot_ensemble_decomposition(ensembles_root, ensemble_order()),
             "ensembles/decomposition.png",
         )
+    comparisons_csv = Path(results_dir) / f"{experiment}_comparisons.csv"
+    if comparisons_csv.is_file():
+        save(plot_comparisons(pd.read_csv(comparisons_csv)), "results/comparisons.png")
+    ablations_csv = Path(results_dir) / "ablations.csv"
+    if experiment == "main" and ablations_csv.is_file():
+        save(plot_ablations(pd.read_csv(ablations_csv)), "ablations/ablations.png")
     written += qualitative_flights(
         experiment, runs_root, ensembles_root, cache_root, figures_dir, labels
     )
@@ -655,4 +711,93 @@ def plot_ensemble_decomposition(ensembles_root: Path, order: list[str]) -> plt.F
         "Ensemble error = members' mean error − diversity (test; the gap is the diversity)"
     )
     ax.legend(fontsize=8)
+    return fig
+
+
+def plot_comparisons(comparisons: pd.DataFrame) -> plt.Figure:
+    """Paired ADE differences (A − B) with their 95% scene intervals, validation and test.
+
+    Args:
+        comparisons: ``results/main_comparisons.csv`` (step 3.5).
+
+    Returns:
+        The figure.
+    """
+    names = list(dict.fromkeys(comparisons["comparison"]))
+    fig, ax = plt.subplots(figsize=(9, 0.45 * len(names) + 1.5))
+    y = np.arange(len(names))[::-1]
+    for offset, split, marker, colour in (
+        (0.15, "val", "o", "#7f7f7f"),
+        (-0.15, "test", "s", "#1f77b4"),
+    ):
+        rows = comparisons[comparisons["split"] == split].set_index("comparison").reindex(names)
+        mean = rows["delta_ade"].to_numpy(float)
+        error = np.vstack(
+            [mean - rows["delta_low"].to_numpy(float), rows["delta_high"].to_numpy(float) - mean]
+        )
+        ax.errorbar(
+            mean,
+            y + offset,
+            xerr=error,
+            fmt=marker,
+            color=colour,
+            capsize=3,
+            label="validation" if split == "val" else "test",
+        )
+    ax.axvline(0, color="black", linewidth=1)
+    ax.set_yticks(
+        y, [" − ".join(short_label(s) for s in n.split(" − ")) for n in names], fontsize=8
+    )
+    ax.set_xlabel("ADE difference A − B (km); left of 0: A is better")
+    ax.set_title("Paired comparisons with 95% intervals over resampled scenes")
+    ax.legend(fontsize=8, loc="lower right")
+    return fig
+
+
+def plot_ablations(gains: pd.DataFrame) -> plt.Figure:
+    """Validation gain of each ablation over its reference, per model, with its 95% interval.
+
+    Args:
+        gains: ``results/ablations.csv`` (step 3.5).
+
+    Returns:
+        The figure.
+    """
+    gains = gains.assign(row=gains["experiment"].map(ablation_label))
+    experiments = [label for label in ABLATION_ROWS if label in set(gains["row"])]
+    models = [m for m in MODEL_ORDER if m in set(gains["model"])]
+    fig, ax = plt.subplots(figsize=(9, 0.5 * len(experiments) + 1.5))
+    y = np.arange(len(experiments))[::-1]
+    width = 0.7 / max(len(models), 1)
+    for k, model in enumerate(models):
+        rows = gains[gains["model"] == model].set_index("row").reindex(experiments)
+        present = rows["gain_km"].notna().to_numpy()
+        mean = rows["gain_km"].to_numpy(float)[present]
+        error = np.vstack(
+            [
+                mean - rows["gain_low"].to_numpy(float)[present],
+                rows["gain_high"].to_numpy(float)[present] - mean,
+            ]
+        )
+        offset = 0.35 - width / 2 - k * width
+        style = _style(model)
+        ax.errorbar(
+            mean,
+            y[present] + offset,
+            xerr=error,
+            fmt=style["marker"],
+            color=style["color"],
+            capsize=2,
+            markersize=5,
+            label=MODEL_LABELS.get(model, model),
+        )
+    ax.axvline(0, color="black", linewidth=1)
+    for x in (-0.005, 0.005):
+        ax.axvline(x, color="#7f7f7f", linestyle=":", linewidth=1)
+    ax.set_yticks(y, experiments, fontsize=8)
+    ax.set_xlabel("validation ADE gain over the reference (km); right of 0: the ablation helps")
+    ax.set_title(
+        "Ablations: gain with 95% scene intervals (common windows; dotted: ±0.005 km rule)"
+    )
+    ax.legend(fontsize=8, loc="lower left")
     return fig
