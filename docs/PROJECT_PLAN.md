@@ -351,7 +351,7 @@ The technical setup is defined in [EXECUTION_PLAN.md](EXECUTION_PLAN.md). These 
 - **Main table:** model × (ADE, FDE, parameters, FLOPs, training time, inference time), for each week and for all weeks together, ± spread across seeds.
 - **Error-by-horizon plot:** one line per model. The central figure of the report.
 - **Accuracy vs. cost plot:** ADE against inference time. Shows the best trade-off.
-- **Qualitative examples:** 3–4 real flights, the same for every model: one where all models do well, one where only deep learning gets the turn right, one where every model fails.
+- **Qualitative examples:** 5 real test flights, the same for every model, chosen by a fixed rule rather than by hand: a straight, a turning, a climbing and a descending flight, plus one where every model fails (top view and altitude profile).
 - **Error analysis:** where the errors concentrate (climbs, descents, turns, alone vs. with traffic).
 
 **Our hypotheses (to be tested, not results):**

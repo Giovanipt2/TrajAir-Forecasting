@@ -16,6 +16,8 @@ Every subcommand of the project is declared here. Implemented so far:
 - the test lock of ``evaluate --split test`` (§4.6): refused unless the experiment has
   ``test_unlocked: true``; ``evaluate`` refits a classical run whose ``model.joblib`` is
   missing (it must reproduce the recorded validation ADE);
+- ``figures`` (step 3.4): the report figures of ``report/figures/{results,training,
+  qualitative,ensembles}/``;
 - ``aggregate`` (step 3.3): ``results/<experiment>_runs.csv`` / ``_summary.csv`` and the
   LaTeX tables of ``report/tables/``, from the run and ensemble folders;
 - ``profile`` (step 3.2): latency and FLOPs of completed runs, written to ``meta.json``;
@@ -23,8 +25,6 @@ Every subcommand of the project is declared here. Implemented so far:
   members' saved predictions (nothing is trained), with ``--dry-run`` and the same test lock
   as the members' experiment.
 
-The other subcommands are stubs that print "not implemented yet" (with the step that will
-implement them) and exit with code 1, so that scripts never mistake them for a success.
 Model-running subcommands share the common options ``--device``, ``--force`` and
 ``--dry-run``.
 """
@@ -69,6 +69,7 @@ from trajair_forecasting.tuning.optuna_search import (
 from trajair_forecasting.tuning.search import grid_search
 from trajair_forecasting.tuning.spaces import GRIDS, OPTUNA_SPACES, SPACES
 from trajair_forecasting.utils.device import DEVICE_PREFERENCES, get_device
+from trajair_forecasting.viz.plots import make_figures
 
 Handler = Callable[[argparse.Namespace], int]
 """Function that runs a subcommand and returns the process exit code."""
@@ -263,36 +264,8 @@ def build_parser() -> argparse.ArgumentParser:
         description="Produce the report figures of an experiment (step 3.4).",
     )
     _experiment_option(figures)
-    figures.set_defaults(handler=_not_implemented("figures", "3.4"))
+    figures.set_defaults(handler=_run_figures)
     return parser
-
-
-def _not_implemented(command: str, step: str) -> Handler:
-    """Build the handler of a subcommand that is not implemented yet.
-
-    Args:
-        command: Subcommand name.
-        step: EXECUTION_PLAN step that will implement it.
-
-    Returns:
-        A handler that prints a notice on stderr and returns 1.
-    """
-
-    def handler(args: argparse.Namespace) -> int:
-        """Print that the subcommand is not implemented yet.
-
-        Args:
-            args: Parsed command-line arguments (unused).
-
-        Returns:
-            1, since nothing was done.
-        """
-        print(
-            f"trajair {command}: not implemented yet (EXECUTION_PLAN step {step})", file=sys.stderr
-        )
-        return 1
-
-    return handler
 
 
 def _run_download_data(args: argparse.Namespace) -> int:
@@ -491,6 +464,26 @@ def _run_evaluate(args: argparse.Namespace) -> int:
             f"FDE {overall['fde']:.3f} km ({metrics['n_windows']:,} windows)"
         )
     return 1 if failures else 0
+
+
+def _run_figures(args: argparse.Namespace) -> int:
+    """Run the ``figures`` subcommand.
+
+    Args:
+        args: Parsed command-line arguments.
+
+    Returns:
+        0 when the figures were written, 1 otherwise.
+    """
+    try:
+        load_experiment_config(args.experiment)
+        written = make_figures(args.experiment)
+    except (ConfigError, ValueError, OSError) as error:
+        print(f"trajair figures: {error}", file=sys.stderr)
+        return 1
+    for path in written:
+        print(f"wrote     {path}")
+    return 0
 
 
 def _run_aggregate(args: argparse.Namespace) -> int:

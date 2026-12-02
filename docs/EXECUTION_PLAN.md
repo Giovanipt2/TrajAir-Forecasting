@@ -620,20 +620,25 @@ Added on 1 Dec, after the ablations (Appendix D): the models are limited by the 
   - **Latencies:** median over seeds (3.2).
   - **Inputs:** everything is read from `meta.json` and `eval/*/metrics.json`; nothing is recomputed from predictions.
 
-### [ ] 3.4 Figures and analyses (`trajair figures`)
+### [x] 3.4 Figures and analyses (`trajair figures`)
 
-Each figure has a purpose; nothing else is produced. The ensembles (2.6) appear next to the single models in the error-by-horizon and accuracy-vs-latency figures.
+Each figure has a purpose; nothing else is produced. `trajair figures --experiment main` writes them under `report/figures/<group>/`, on the test split (plan revised on 2 Dec, Appendix D):
 
-| Figure | Purpose (report section) |
+| File | Purpose (report section) |
 | --- | --- |
-| Error by horizon, one line per model (mean ± std) | where each model starts beating physics; the central result |
-| Accuracy vs. inference latency (log scale) | cost-benefit trade-off |
-| Horizontal vs. vertical error per model | whether models neglect altitude |
-| Alone vs. with traffic, per model | the cost of ignoring interactions |
-| Learning curves (train / val ADE vs. epoch, mean ± std over seeds) | training management criterion; over- or under-fitting |
-| Qualitative flights: the same 4 test windows (chosen by rule) + 1 failure case, every model on each | what the numbers mean on real flights |
-| Optuna history and parameter importance (from 2.3) | hyperparameter management |
-| Per-week results | consistency across months |
+| `results/error_by_horizon.png` | where each model starts beating physics; the central result. All models, plus a zoom on the learned ones; the two headline ensembles (`ens_dl_lgbm_s123`, `ens_nowind_dl_lgbm_s123`) |
+| `results/accuracy_vs_latency.png` | cost-benefit trade-off: test ADE against the CPU latency for one window and per window in batches (log scale); all seven ensembles (cost = sum of their members); models above 1.2 × the best ADE drawn on the top edge with their value |
+| `results/traffic.png` | the cost of ignoring interactions: ADE alone vs. with traffic |
+| `training/learning_curves.png` | training management: train / validation ADE per epoch, mean ± std over seeds, best epochs marked |
+| `qualitative/flights.png` (+ one file per flight) | what the numbers mean on real flights: top view and altitude profile. The windows are chosen by rule: the rule of the per-epoch figures (`pick_windows_by_rule`: straight, turning, climbing, descending) applied to the test windows, plus the failure case closest to the 99th percentile of the best ensemble's error. Networks: seed 1 |
+| `ensembles/decomposition.png` | why an ensemble helps and when a member hurts: members' mean error, ensemble error and their gap (the diversity) |
+| `optuna/<model>/…` (from 2.3) | hyperparameter management |
+
+Not figures:
+- **Horizontal vs. vertical error:** `ade_horiz` and `err_z` are columns of `results/main_*.csv`. The vertical error, about 0.05 km, would be invisible next to the horizontal one, about 0.68 km.
+- **Per-week results:** `report/tables/main_per_week.tex`.
+
+The ablation and paired-comparison figures need the intervals of 3.5 and are made there. Every figure is readable in black and white: each model has its own marker and line style as well as its colour.
 
 ### [ ] 3.5 Confidence intervals by scene bootstrap (required since 1 Dec)
 
@@ -645,6 +650,10 @@ Resample test scenes with replacement (1,000 times) and recompute each model's A
 - The same code gives the validation intervals of the ablations (Phase 4) and the alone / with-traffic split, which were computed by ad-hoc scripts on 1 Dec.
 
 Required since 1 Dec (Appendix D): the validation intervals were about ±0.01 km, as large as the gaps between the main models.
+
+Figures (decided on 2 Dec, Appendix D), in `report/figures/`:
+- `results/comparisons.png`: paired differences with their 95% intervals (best ensemble vs. best single model, each network vs. LightGBM, `abl_wind` vs. `main`);
+- `ablations/ablations.png`: one combined figure, the validation gain of every ablation over its reference, per model, with its 95% interval. It replaces the one-bar-chart-per-ablation of Phase 4.
 
 ---
 
@@ -668,7 +677,7 @@ Run on the models chosen in 2.5, with the same protocol as `main` (same windows,
 
 A variant **helps** a model when its mean validation ADE on the common windows is at least 0.005 km below the reference and, for networks, the gain exceeds both seed standard deviations; within a family the best helping level wins. Results: `runs/ablations/summary.md` (generated).
 
-- **Done when:** each ablation that was run has aggregated results and one figure (bar chart vs. the main model, mean ± std). **Milestone 5 Dec.**
+- **Done when:** each ablation that was run has aggregated results and appears in the combined ablation figure of 3.5 (gain over the reference with its 95% interval; decided on 2 Dec instead of one bar chart per ablation). **Milestone 5 Dec.**
 
 ---
 
@@ -970,4 +979,23 @@ Append-only. Date · decision · why.
 
   There is no LaTeX compiler on the reference machine, so the tables are checked structurally by the tests (same cell count in every row, balanced braces). They are compiled for the first time with the report (Phase 6).
 - 2026-12-02 · Optuna figures moved from `report/figures/optuna_<model>[_<experiment>]_*.png` to `report/figures/optuna/<model>/{history,importances}.png`; a study of another experiment goes to `optuna/<model>/<experiment>/` (e.g. `optuna/gru/abl_tuned_gru/`). The 14 existing files were moved with `git mv`, not regenerated, and `tune` writes the new paths · one folder per model keeps `report/figures/` readable; the experiment subfolder avoids a name clash for the networks, which have a main and an ablation study.
-- _(next: figures and intervals, 3.4–3.5)_
+- 2026-12-02 · Figure plan revised (3.4):
+  - **Become tables:**
+    - the horizontal / vertical error (the vertical one would be invisible next to the horizontal one);
+    - the per-week figure (`main_per_week.tex` covers it).
+  - **Moved to 3.5, with their intervals:**
+    - the ablations, as one combined figure instead of one bar chart each;
+    - a new figure of paired comparisons.
+  - **Added:** the ensemble decomposition.
+  - **Folders:** `report/figures/{eda,optuna,results,training,qualitative,ablations,ensembles}/`.
+
+  Why: every figure must answer a question; one combined ablation figure with intervals reads better than seven bar charts.
+- 2026-12-02 · Qualitative flights chosen by rule (3.4): the rule of the per-epoch figures, `pick_windows_by_rule`, shared with the cache and unchanged for it, applied to the test windows; plus the failure case at the 99th percentile of the best ensemble's error. Networks are shown with seed 1 · no hand-picking; percentiles rather than extremes avoid data glitches.
+
+  Notable outcome: on the "straight" window, every learned model predicts the usual pattern turn that the aircraft did not make, an illustration of the turn-timing ambiguity.
+- 2026-12-02 · Display choices (3.4):
+  - **Accuracy vs. latency:** the vertical axis covers the models within 20% of the best test ADE; constant velocity and Ridge are marked on the top edge with their value.
+  - **Ensemble decomposition:** drawn as dots joined by a segment, not bars on a truncated axis.
+
+  Why: readable differences between the learned models without a misleading axis.
+- _(next: intervals and their figures, 3.5)_
