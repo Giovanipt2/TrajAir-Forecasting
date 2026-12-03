@@ -696,7 +696,7 @@ A variant **helps** a model when its mean validation ADE on the common windows i
 
 ## Phase 5: Demo (4–5 Dec, in parallel with Phase 4)
 
-### [ ] 5.1 Replay app (`demo/app.py`, Streamlit + Plotly)
+### [x] 5.1 Replay app (`demo/app.py`, Streamlit + Plotly)
 
 - **Data:**
   - the test predictions of `seed_1` for every model (`predictions/test.parquet`, regenerated with `evaluate` if missing);
@@ -709,13 +709,13 @@ A variant **helps** a model when its mean validation ADE on the common windows i
   4. a small panel with the ADE of the current window per model.
 - **Done when:** the app runs offline from `uv run streamlit run demo/app.py`.
 
-### [ ] 5.2 "What if" wind control
+### [~] 5.2 "What if" wind control
 
-Pick an aircraft and a moment; sliders for headwind and crosswind; run the chosen network's `best.pt` on CPU on that window with the modified wind and overlay the new prediction. It is the only live inference.
+Pick an aircraft and a moment; sliders for headwind and crosswind; run the chosen network's `best.pt` on CPU on that window with the modified wind and overlay the new prediction. It is the only live inference. *(Implemented in `demo/app.py` and `demo/core.py`; awaiting trained wind-aware models.)*
 
-### [ ] 5.3 Plan B
+### [~] 5.3 Plan B
 
-Export the scene animation as a standalone HTML (`fig.write_html`) and record a 60–90 s screen capture of the app.
+Export the scene animation as a standalone HTML (`fig.write_html`) and record a 60–90 s screen capture of the app. *(Standalone HTML export implemented in `demo/prepare.py` and in-app button; screen capture left for final rehearsal.)*
 
 ---
 
