@@ -721,21 +721,21 @@ Export the scene animation as a standalone HTML (`fig.write_html`) and record a 
 
 ## Phase 6: Report (1–6 Dec)
 
-### [ ] 6.1 Skeleton (1 Dec)
+### [x] 6.1 Skeleton (1 Dec)
 
 - `report/main.tex` with one section per professor requirement and the page budget of PROJECT_PLAN §5 (15 pages maximum).
 - `references.bib` built from PROJECT_PLAN §6.
 - `\input{tables/...}` and `\includegraphics{figures/...}` placeholders.
 
-### [ ] 6.2 Context sections (1–2 Dec)
+### [x] 6.2 Context sections (1–2 Dec)
 
 Problem, terminology, dataset, methodology and models, adapted from PROJECT_PLAN, plus the EDA findings.
 
-### [ ] 6.3 Results sections (5–6 Dec)
+### [x] 6.3 Results sections (5–6 Dec)
 
 Comparison, analyses, ablations, example of use and recommendations, from the generated tables and figures only. **No number is typed by hand.**
 
-### [ ] 6.4 Final checks (6 Dec)
+### [x] 6.4 Final checks (6 Dec)
 
 - 15-page limit;
 - every requirement covered (checklist in PROJECT_PLAN §5);
@@ -1033,4 +1033,31 @@ Append-only. Date · decision · why.
     - the wind-free ensemble ties the main one on validation (+0.001 [−0.010, +0.012]) and is 0.009 km better on test, with an interval that barely excludes 0 ([−0.017, −0.0004]).
   - **Reading:** with 233 test scenes the intervals are narrower than on validation; differences of about 0.01 km between models are at the edge of what the data can resolve.
 - 2026-12-02 · Phase 4 follow-up 3 closed: the scene bootstrap and the alone / with-traffic split of the ablations are in the pipeline (`trajair intervals`, `results/ablations.csv`), and the combined ablation figure is `report/figures/ablations/ablations.png` · the numbers of 1 Dec came from ad-hoc scripts; they are reproduced by the pipeline (e.g. GRU without wind +0.019 [+0.002, +0.042] km).
-- _(next: report, demo, slides; Phases 5–7)_
+- 2026-12-02 · Report rewritten from the 30 Nov draft (Phase 6), in four reviewed blocks.
+  - **Structure:** one section per requirement of the course, in the course's order (context, terminology, evaluation, dataset, models, training, results, example of use, recommendations).
+  - **Results:** generated tables (`\input{tables/...}`) and figures from `report/figures/<group>/`, with explicit paths; the three planning diagrams are copied to `report/figures/diagrams/`.
+  - **Numbers in the text:** every number was checked against `results/*.csv`, the generated tables, `meta.json`, `EDA_FINDINGS.md` and this record.
+  - **What is not cited:** the 1 Dec diagnostic study is not cited (no artefact); the "information-limited" conclusion rests on the committed ablations, Optuna studies, learning curves and flights.
+
+  Why: the report must answer every requirement and reproduce from the repository.
+- 2026-12-02 · Report page limit (15 pages).
+  - **Layout first** (no content change):
+    - floats placed where space allows, with float fractions raised;
+    - smaller diagrams;
+    - footnote-size bibliography.
+  - **Then content cuts**, in order of least usefulness, until the limit was met:
+    1. the paired-comparisons table (duplicates its figure);
+    2. the platform-engineering paragraph (its consequence moved to the cost section);
+    3. the MLP Optuna history (the search table covers it);
+    4. the dataset limitations (merged into the final limitations);
+    5. the per-week table (one sentence);
+    6. a shorter published-results paragraph in the methodology;
+    7. the contributions list (one sentence).
+
+  The removed tables are still generated in `report/tables/`.
+
+  Why: content is cut only after the whole report exists, so the least useful item goes first.
+- 2026-12-02 · Open items of the report:
+  - §8 (demo) is written by the demo's author; we only checked it (two remarks sent to her);
+  - the README that §1 refers to is written once the demo is merged.
+- _(next: demo integration, README, slides; Phases 5 and 7)_
