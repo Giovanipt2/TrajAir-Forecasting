@@ -25,12 +25,14 @@ from demo.core import (  # noqa: E402
     EDA_FIGURES,
     LITERATURE_BENCHMARKS,
     RUNS_ROOT,
+    TOUR,
     EnsembleRun,
     ablation_gains,
     airborne_points,
     aircraft_telemetry,
     cache_dir_for,
     cache_summary,
+    circuit_window,
     compatible_runs,
     default_data_config,
     discover_runs,
@@ -156,6 +158,7 @@ _HIGHLIGHT_LABELS: dict[str, str] = {
     "straight": "Straight",
     "climbing": "Climbing",
     "descending": "Descending",
+    "circuits": "Circuits",
     "learning_wins": "AI Wins",
     "physics_wins": "Physics Wins",
     "disagree": "Disagree",
@@ -346,6 +349,30 @@ def _jump_to_window(window_id: str, catalog: pd.DataFrame, split: str) -> None:
     st.session_state[f"slider_{split}_{skey}_{aid}"] = t
 
 
+_HIGHLIGHT_HELP: dict[str, str] = {
+    "turning": "The report's turning flight (largest heading change, by rule).",
+    "straight": "The report's straight flight (smallest heading change, level).",
+    "climbing": "The report's climbing flight.",
+    "descending": "The report's descending flight.",
+    "circuits": "The aircraft flying the most training circuits (touch-and-go).",
+    "learning_wins": "Where the best learned model beats physics by the most.",
+    "physics_wins": "Where physics beats every learned model by the most.",
+    "disagree": "Where the models shown disagree the most.",
+    "all_fail": "A window where every model shown is far off.",
+    "all_good": "A window where every model shown is close.",
+    "physics_fails": "Physics' largest error.",
+}
+
+
+def _on_tour_change(hi: dict[str, str], catalog: pd.DataFrame, split: str) -> None:
+    """Open the flight of the selected tour step, in the 2D view (radio callback)."""
+    kind = st.session_state.get("tour_step")
+    if kind in hi:
+        _jump_to_window(hi[kind], catalog, split)
+        st.session_state["view_mode"] = "2D"
+        st.session_state["jump_seq"] = st.session_state.get("jump_seq", 0) + 1
+
+
 def _fmt_mean_std(row: pd.Series, col: str, seeds: int) -> str:
     """Format mean or mean ± std for leaderboard display."""
     mean_val = row.get(f"{col}_mean")
@@ -385,8 +412,14 @@ def _cached_ade_and_highlights(
     cache_dir: Path,
     windows: WindowSet,
     predictions: dict[str, np.ndarray],
+    points: pd.DataFrame,
+    chosen_runs: dict[str, object],
 ) -> tuple[dict[str, np.ndarray], dict[str, str]]:
-    """Cache split-wide per-window ADE arrays and curated highlights across frames."""
+    """Cache split-wide per-window ADE arrays and curated highlights across frames.
+
+    On the test split, the rule-based flights of the report and the training-circuit flight
+    of the guided tour are added (they do not depend on the models shown).
+    """
     key = (experiment, split, tuple(sorted(predictions)))
     cached = st.session_state.get("ade_hi_cache")
     if cached and cached.get("key") == key:
@@ -402,6 +435,14 @@ def _cached_ade_and_highlights(
         if ensemble is None:
             ensemble, _ = load_ensemble_predictions(BEST_ENSEMBLE, split, windows)
         fixed = rule_windows(windows, ensemble)
+        physics_run = chosen_runs.get("constant_velocity")
+        physics = predictions.get("constant_velocity")
+        if physics is None and physics_run is not None:
+            physics, _ = load_predictions(physics_run, split, windows, cache_dir)
+        if ensemble is not None and physics is not None:
+            circuits = circuit_window(windows, points, physics, ensemble)
+            if circuits is not None:
+                fixed["circuits"] = circuits
     hi = highlights(windows.meta, per_window_ade, fixed=fixed)
     st.session_state["ade_hi_cache"] = {"key": key, "ade": per_window_ade, "hi": hi}
     return per_window_ade, hi
@@ -528,12 +569,28 @@ def _render_simulation_tab(
     for mname, reason in issues.items():
         st.warning(f"{model_info(mname).label}: predictions unavailable ({reason})")
 
-    _, hi = _cached_ade_and_highlights(experiment, split, cache_dir, windows, predictions)
+    _, hi = _cached_ade_and_highlights(
+        experiment, split, cache_dir, windows, predictions, points, chosen_runs
+    )
+    tour = [step for step in TOUR if step.kind in hi] if split == "test" else []
+    if tour and "tour_step" not in st.session_state:
+        st.session_state["tour_step"] = tour[0].kind
+        _jump_to_window(hi[tour[0].kind], catalog, split)
 
     left_col, center_col, right_col = st.columns([1.10, 2.40, 1.45], gap="medium")
 
     # ---------------------------------------- LEFT: Simple Controls & Moments
     with left_col:
+        if tour:
+            st.radio(
+                "Guided tour",
+                [step.kind for step in tour],
+                key="tour_step",
+                format_func=lambda kind: next(t.title for t in tour if t.kind == kind),
+                on_change=_on_tour_change,
+                args=(hi, catalog, split),
+                help="Five test flights to present in about five minutes.",
+            )
         ordered_cat = catalog.sort_values(
             ["max_simultaneous", "n_predicted", "n_windows"], ascending=False
         )
@@ -577,11 +634,15 @@ def _render_simulation_tab(
         )
         st.session_state[aid_state] = chosen_aircraft
 
-        view_mode = st.radio(
-            "View",
-            ["2D", "3D"],
-            horizontal=True,
-            format_func=lambda m: {"2D": "2D Map", "3D": "3D Airspace"}[m],
+        st.session_state.setdefault("view_mode", "2D")
+        view_mode = (
+            st.segmented_control(
+                "View",
+                ["2D", "3D"],
+                key="view_mode",
+                format_func=lambda m: {"2D": "2D map", "3D": "3D airspace"}[m],
+            )
+            or "2D"
         )
         prev_view = st.session_state.get("prev_view_mode")
         if prev_view is not None and prev_view != view_mode and view_mode == "2D":
@@ -589,13 +650,18 @@ def _render_simulation_tab(
         st.session_state["prev_view_mode"] = view_mode
 
         if hi:
-            st.caption("Key moments")
-            hi_items = list(hi.items())[:8]
+            moments = st.expander("More moments", expanded=not tour)
+            hi_items = list(hi.items())
             for start in range(0, len(hi_items), 2):
-                b_cols = st.columns(2)
+                b_cols = moments.columns(2)
                 for offset, (kind, wid) in enumerate(hi_items[start : start + 2]):
                     lbl = _HIGHLIGHT_LABELS.get(kind, kind)
-                    if b_cols[offset].button(lbl, key=f"hi_{split}_{kind}", width="stretch"):
+                    if b_cols[offset].button(
+                        lbl,
+                        key=f"hi_{split}_{kind}",
+                        width="stretch",
+                        help=_HIGHLIGHT_HELP.get(kind),
+                    ):
                         _jump_to_window(wid, catalog, split)
                         st.session_state["jump_seq"] = st.session_state.get("jump_seq", 0) + 1
                         st.rerun()
@@ -614,7 +680,20 @@ def _render_simulation_tab(
 
     # ---------------------------------------- CENTER: Timeline + Runway-Centred 2D/3D Map
     with center_col:
+        step = next((t for t in tour if t.kind == st.session_state.get("tour_step")), None)
+        if step is not None and scene_key_of(hi[step.kind])[:2] == (chosen_scene, chosen_aircraft):
+            st.info(step.text, title=step.title, icon=":material/flight:")
+        st.caption(
+            "**How to read:** dark line = where the aircraft has been · "
+            ":blue[blue dashes] = what it really did in the next 2 minutes · "
+            "coloured lines = each model's prediction, made from the last 11 s only · "
+            "grey dots = physics, keep flying straight"
+        )
         if view_mode == "3D":
+            st.caption(
+                "3D shows one instant: drag to rotate, scroll to zoom, step in time with the "
+                "buttons or the slider."
+            )
             b1, b2, b3, b4, b5 = st.columns([1.05, 0.85, 0.85, 1.05, 4.2])
             cur_val = int(np.clip(st.session_state[f_state], t_min, t_max))
             step_delta: int | None = None

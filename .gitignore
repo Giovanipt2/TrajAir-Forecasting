@@ -36,3 +36,7 @@ report/*.log
 report/*.out
 report/*.synctex.gz
 report/*.toc
+
+# Local agent skills (symlinks into .venv; not versioned)
+.claude/
+.agents/
