@@ -9,7 +9,6 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
-from plotly.subplots import make_subplots
 
 from demo.core import (
     FIELD_ELEVATION_KM,
@@ -30,10 +29,10 @@ RUNWAY_LENGTH_KM = float(np.linalg.norm(RUNWAY[1] - RUNWAY[0]))
 """Length of KBTP Runway 08/26 in km (1.46 km)."""
 
 _PAST_COLOR = "#334155"
-_TRUE_COLOR = "#0072b2"
+_TRUE_COLOR = "#257de0"
 _OTHER_COLOR = "#94a3b8"
-_RUNWAY_COLOR = "#c0392b"
-_PLANE_COLOR = "#ff5722"
+_RUNWAY_COLOR = "#6b7280"
+_PLANE_COLOR = "#111827"
 
 
 def _break_gaps(frames: np.ndarray, xyz: np.ndarray) -> np.ndarray:
@@ -137,6 +136,29 @@ def _runway_centered_bounds(
     else:
         half = min_half_km
     return [cx - half, cx + half], [cy - half, cy + half]
+
+
+def _altitude_bounds(scene: SceneData, aircraft_id: int, pad_km: float = 0.1) -> list[float]:
+    """Return a fixed altitude range for the 3D view of one aircraft's flight.
+
+    A fixed 0–1.8 km range flattens a pattern flown 300 m above the field; fitting the
+    range to the flight (and the field) makes climbs and descents visible.
+
+    Args:
+        scene: Scene tracks.
+        aircraft_id: Focused aircraft id.
+        pad_km: Margin above and below.
+
+    Returns:
+        ``[z_min, z_max]`` in km.
+    """
+    track = scene.tracks.get(aircraft_id)
+    low, high = FIELD_ELEVATION_KM, FIELD_ELEVATION_KM + 0.3
+    if track is not None and len(track.xyz):
+        z = track.xyz[:, 2][np.isfinite(track.xyz[:, 2])]
+        if len(z):
+            low, high = min(low, float(z.min())), max(high, float(z.max()))
+    return [max(0.0, low - pad_km), high + pad_km]
 
 
 def _layout_base(
@@ -449,8 +471,8 @@ def scene_figure_2d(
                     x=px,
                     y=py,
                     mode="lines+markers",
-                    line={"color": info.color, "width": 2.8},
-                    marker={"size": 6, "color": info.color},
+                    line={"color": info.color, "width": 2.8, "dash": info.dash},
+                    marker={"size": 6, "color": info.color, "symbol": info.symbol},
                     customdata=np.column_stack([["t=0s", *horizons], pz, err]),
                     name=info.label,
                     legendrank=40 + model_order(model_name),
@@ -475,10 +497,12 @@ def scene_figure_2d(
                         x=px,
                         y=py,
                         mode="lines+markers",
-                        line={"color": info.color, "width": 2.5, "dash": "dot"},
+                        line={"color": info.color, "width": 2.5, "dash": "dashdot"},
                         marker={"size": 7, "color": info.color, "symbol": "star"},
                         customdata=np.column_stack([["t=0s", *horizons], pz]),
-                        name=f"{info.label} (simulated wind)",
+                        name="Simulated wind (★)",
+                        legendgroup="whatif",
+                        showlegend=model_name == min(whatif_predictions, key=model_order),
                         legendrank=60 + model_order(model_name),
                         hovertemplate=(
                             f"{info.label} (sim wind) %{{customdata[0]}}<br>"
@@ -502,7 +526,7 @@ def scene_figure_2d(
                     "color": _PLANE_COLOR,
                     "symbol": "arrow-up",
                     "angle": heading,
-                    "line": {"color": "#111111", "width": 1.2},
+                    "line": {"color": "#ffffff", "width": 1.5},
                 },
                 name=f"Our Plane: {icao(aircraft_id)}",
                 legendrank=70,
@@ -550,7 +574,7 @@ def scene_figure_3d(
     show_truth: bool = True,
     show_other: bool = True,
     show_stems: bool = True,
-    camera_preset: str = "side",
+    camera_preset: str = "isometric",
     whatif_predictions: dict[str, np.ndarray] | None = None,
     whatif_wind: tuple[float, float] | None = None,
     title: str | None = None,
@@ -713,7 +737,7 @@ def scene_figure_3d(
                     y=pts[:, 1],
                     z=pts[:, 2],
                     mode="lines+markers",
-                    line={"color": info.color, "width": 4},
+                    line={"color": info.color, "width": 4, "dash": info.dash},
                     marker={"size": 4, "color": info.color},
                     customdata=np.column_stack([["t=0s", *horizons], err]),
                     name=info.label,
@@ -751,10 +775,13 @@ def scene_figure_3d(
                         y=pts[:, 1],
                         z=pts[:, 2],
                         mode="lines+markers",
-                        line={"color": info.color, "width": 4, "dash": "dot"},
+                        line={"color": info.color, "width": 4, "dash": "dashdot"},
                         marker={"size": 4.5, "color": info.color, "symbol": "diamond"},
                         customdata=["t=0s", *horizons],
-                        name=f"{info.label} (simulated wind)",
+                        hovertemplate=f"{info.label} (sim wind) %{{customdata}}<extra></extra>",
+                        name="Simulated wind (★)",
+                        legendgroup="whatif",
+                        showlegend=model_name == min(whatif_predictions, key=model_order),
                         legendrank=60 + model_order(model_name),
                     )
                 )
@@ -788,13 +815,14 @@ def scene_figure_3d(
             )
 
     cameras = {
-        "isometric": {"eye": {"x": 1.45, "y": -1.45, "z": 1.05}},
+        "isometric": {"eye": {"x": 1.35, "y": -1.55, "z": 0.75}},
         "approach": {"eye": {"x": 2.1, "y": -0.25, "z": 0.65}},
         "side": {"eye": {"x": 0.0, "y": -2.15, "z": 0.55}},
         "top": {"eye": {"x": 0.0, "y": -0.01, "z": 2.4}},
     }
     cam = cameras.get(camera_preset, cameras["side"])
     xr, yr = _runway_centered_bounds(scene, windows, aircraft_id)
+    zr = _altitude_bounds(scene, aircraft_id)
 
     week, source, scene_num = scene.key
     fig_title = (
@@ -807,9 +835,9 @@ def scene_figure_3d(
         scene={
             "xaxis": {"title": "x along runway (km)", "range": xr},
             "yaxis": {"title": "y across runway (km)", "range": yr},
-            "zaxis": {"title": "z altitude (km)", "range": [0.0, 1.8]},
+            "zaxis": {"title": "z altitude (km)", "range": zr},
             "aspectmode": "manual",
-            "aspectratio": {"x": 1.1, "y": 1.05, "z": 0.48},
+            "aspectratio": {"x": 1.1, "y": 1.05, "z": 0.6},
             "camera": cam,
             "uirevision": f"3d_{scene.key}_{aircraft_id}",
         },
@@ -958,8 +986,8 @@ def scene_animation_2d(
                     "x": px,
                     "y": py,
                     "mode": "lines+markers",
-                    "line": {"color": info.color, "width": 2.8},
-                    "marker": {"size": 6, "color": info.color},
+                    "line": {"color": info.color, "width": 2.8, "dash": info.dash},
+                    "marker": {"size": 6, "color": info.color, "symbol": info.symbol},
                     "name": info.label,
                     "legendrank": 40 + model_order(mname),
                 }
@@ -987,9 +1015,12 @@ def scene_animation_2d(
                         "x": wx_pts,
                         "y": wy_pts,
                         "mode": "lines+markers",
-                        "line": {"color": info.color, "width": 2.5, "dash": "dot"},
+                        "line": {"color": info.color, "width": 2.5, "dash": "dashdot"},
                         "marker": {"size": 7, "color": info.color, "symbol": "star"},
-                        "name": f"{info.label} (simulated wind)",
+                        "name": "Simulated wind (★)",
+                        "hovertemplate": f"{info.label} (sim wind)<extra></extra>",
+                        "legendgroup": "whatif",
+                        "showlegend": mname == whatif_names[0],
                         "legendrank": 60 + model_order(mname),
                     }
                 )
@@ -1010,7 +1041,7 @@ def scene_animation_2d(
                     "color": _PLANE_COLOR,
                     "symbol": "arrow-up",
                     "angle": heading,
-                    "line": {"color": "#111111", "width": 1.2},
+                    "line": {"color": "#ffffff", "width": 1.5},
                 },
                 "name": f"Our Plane: {icao(aircraft_id)}",
                 "legendrank": 70,
@@ -1216,8 +1247,8 @@ def altitude_profile_figure(
                     x=dt,
                     y=pz,
                     mode="lines+markers",
-                    line={"color": info.color, "width": 2.4},
-                    marker={"size": 5, "color": info.color},
+                    line={"color": info.color, "width": 2.4, "dash": info.dash},
+                    marker={"size": 5, "color": info.color, "symbol": info.symbol},
                     name=info.label,
                     customdata=pz * 3280.84,
                     hovertemplate=(
@@ -1236,7 +1267,7 @@ def altitude_profile_figure(
                         x=dt,
                         y=pz,
                         mode="lines+markers",
-                        line={"color": info.color, "width": 2.2, "dash": "dot"},
+                        line={"color": info.color, "width": 2.2, "dash": "dashdot"},
                         marker={"size": 6, "color": info.color, "symbol": "star"},
                         name=f"{info.label} (what-if)",
                     )
@@ -1296,8 +1327,8 @@ def window_horizon_figure(
                 x=horizons,
                 y=err_m,
                 mode="lines+markers",
-                line={"color": info.color, "width": 2.5},
-                marker={"size": 6, "color": info.color},
+                line={"color": info.color, "width": 2.5, "dash": info.dash},
+                marker={"size": 6, "color": info.color, "symbol": info.symbol},
                 name=info.label,
                 hovertemplate=f"{info.label} @ +%{{x}}s: %{{y:.0f}} m<extra></extra>",
             )
@@ -1376,8 +1407,8 @@ def horizon_comparison_figure(
                 x=x,
                 y=y,
                 mode="lines+markers",
-                line={"color": info.color, "width": 2.8},
-                marker={"size": 7, "color": info.color},
+                line={"color": info.color, "width": 2.8, "dash": info.dash},
+                marker={"size": 7, "color": info.color, "symbol": info.symbol},
                 name=info.label,
                 hovertemplate=f"{info.label} @ +%{{x}}s: %{{y:.3f}}<extra></extra>",
             )
@@ -1391,60 +1422,95 @@ def horizon_comparison_figure(
     return fig
 
 
-def accuracy_vs_cost_figure(
-    summary_df: pd.DataFrame,
-    x_col: str,
-    y_col: str = "ade_mean",
-    log_x: bool = True,
-) -> go.Figure:
-    """Plot accuracy vs computational cost (parameters, FLOPs, time or latency).
+def _leaderboard_style(name: str) -> tuple[str, str]:
+    """Return ``(label, colour)`` of a leaderboard row.
+
+    Ladder models and the best ensemble keep their colours; the other ensembles are grey.
+    """
+    info = model_info(name)
+    return info.label, (info.color if info.family != "other" else "#b0b0b0")
+
+
+def accuracy_vs_latency_figure(leaderboard: pd.DataFrame) -> go.Figure:
+    """Plot test (or validation) ADE against CPU latency per aircraft (report §7.4).
 
     Args:
-        summary_df: Output of :func:`demo.core.summary_table`.
-        x_col: Numeric column in ``summary_df`` (e.g. ``n_params_mean``, ``train_time_s_mean``).
-        y_col: Accuracy metric column (default ``ade_mean``).
-        log_x: Use logarithmic x-axis when all values are positive.
+        leaderboard: Output of :func:`demo.core.results_leaderboard`.
 
     Returns:
-        Plotly scatter figure.
+        Scatter with the 95% scene-bootstrap interval of each ADE as error bars.
     """
     fig = go.Figure()
-    if summary_df.empty or x_col not in summary_df.columns or y_col not in summary_df.columns:
+    if leaderboard.empty:
         return fig
-
-    valid = summary_df.dropna(subset=[x_col, y_col])
-    if valid.empty:
-        return fig
-
-    y_std_col = y_col.replace("_mean", "_std")
-    for _, row in valid.iterrows():
-        info = model_info(str(row["model"]))
-        err_y = (
-            float(row[y_std_col])
-            if y_std_col in valid.columns and pd.notna(row[y_std_col]) and row[y_std_col] > 0
-            else None
-        )
+    rows = leaderboard.dropna(subset=["cpu_ms", "ade"])
+    for _, row in rows.iterrows():
+        label, color = _leaderboard_style(str(row["model"]))
+        if model_info(str(row["model"])).family == "other":
+            label = str(row["label"]).replace("Ensemble: ", "Ens. ")
+        has_ci = "ade_low" in row and pd.notna(row.get("ade_low"))
         fig.add_trace(
             go.Scatter(
-                x=[row[x_col]],
-                y=[row[y_col]],
-                error_y={"type": "data", "array": [err_y], "visible": err_y is not None},
-                mode="markers+text",
-                marker={"size": 14, "color": info.color, "line": {"color": "#222", "width": 1}},
-                text=[info.label],
-                textposition="top center",
-                name=info.label,
+                x=[row["cpu_ms"]],
+                y=[row["ade"]],
+                error_y={
+                    "type": "data",
+                    "symmetric": False,
+                    "array": [row["ade_high"] - row["ade"]] if has_ci else [0],
+                    "arrayminus": [row["ade"] - row["ade_low"]] if has_ci else [0],
+                    "visible": bool(has_ci),
+                    "color": color,
+                },
+                mode="markers",
+                marker={
+                    "size": 12,
+                    "color": color,
+                    "symbol": model_info(str(row["model"])).symbol,
+                    "line": {"color": "#ffffff", "width": 1.5},
+                },
+                name=label,
+                showlegend=model_info(str(row["model"])).family != "other",
                 hovertemplate=(
-                    f"{info.label} ({row['family']})<br>"
-                    f"x=%{{x:.4g}}<br>y=%{{y:.3f}} km<extra></extra>"
+                    f"{row['label']}<br>ADE %{{y:.3f}} km<br>CPU %{{x:.3g}} ms per aircraft"
+                    "<extra></extra>"
                 ),
             )
         )
+    fig.update_layout(**_layout_base("Accuracy vs CPU latency (batch of 1)", height=430))
+    fig.update_xaxes(title_text="CPU latency per aircraft (ms, log scale)", type="log")
+    fig.update_yaxes(title_text="ADE (km), 95% interval over scenes")
+    return fig
 
-    use_log = log_x and bool((valid[x_col] > 0).all())
-    fig.update_layout(**_layout_base("Accuracy vs Computational Cost", height=430))
-    fig.update_xaxes(title_text=x_col, type="log" if use_log else "linear")
-    fig.update_yaxes(title_text=f"{y_col} (km)", rangemode="tozero")
+
+def traffic_figure(leaderboard: pd.DataFrame) -> go.Figure:
+    """Plot ADE for aircraft alone vs with traffic within 2 km (report §7.5).
+
+    Args:
+        leaderboard: Output of :func:`demo.core.results_leaderboard`.
+
+    Returns:
+        Grouped bars, one group per model (ladder models and the best ensemble).
+    """
+    fig = go.Figure()
+    if leaderboard.empty:
+        return fig
+    rows = leaderboard[[model_info(str(m)).family != "other" for m in leaderboard["model"]]]
+    labels = [model_info(str(m)).label for m in rows["model"]]
+    for column, name, color in (
+        ("ade_alone", "Alone", "#94a3b8"),
+        ("ade_with_traffic", "With traffic (< 2 km)", "#334155"),
+    ):
+        fig.add_trace(
+            go.Bar(
+                x=labels,
+                y=rows[column],
+                name=name,
+                marker_color=color,
+                hovertemplate=f"%{{x}} ({name}): %{{y:.3f}} km<extra></extra>",
+            )
+        )
+    fig.update_layout(**_layout_base("Alone vs with traffic", height=380), barmode="group")
+    fig.update_yaxes(title_text="ADE (km)", rangemode="tozero")
     return fig
 
 
@@ -1492,56 +1558,6 @@ def grouped_breakdown_figure(
     return fig
 
 
-def horizontal_vertical_figure(summary_df: pd.DataFrame) -> go.Figure:
-    """Compare horizontal ADE vs vertical altitude error across models.
-
-    Args:
-        summary_df: Output of :func:`demo.core.summary_table`.
-
-    Returns:
-        Plotly subplot figure (horizontal vs vertical).
-    """
-    fig = make_subplots(
-        rows=1,
-        cols=2,
-        subplot_titles=("Horizontal ADE (x, y) in km", "Vertical error |dz| in km"),
-    )
-    if summary_df.empty:
-        return fig
-
-    labels = [model_info(m).label for m in summary_df["model"]]
-    colors = [model_info(m).color for m in summary_df["model"]]
-
-    if "ade_horiz_mean" in summary_df.columns:
-        fig.add_trace(
-            go.Bar(
-                x=labels,
-                y=summary_df["ade_horiz_mean"],
-                marker_color=colors,
-                showlegend=False,
-                hovertemplate="%{x}: %{y:.3f} km<extra></extra>",
-            ),
-            row=1,
-            col=1,
-        )
-    if "err_z_mean" in summary_df.columns:
-        fig.add_trace(
-            go.Bar(
-                x=labels,
-                y=summary_df["err_z_mean"],
-                marker_color=colors,
-                showlegend=False,
-                hovertemplate="%{x}: %{y:.3f} km<extra></extra>",
-            ),
-            row=1,
-            col=2,
-        )
-
-    fig.update_layout(**_layout_base("Horizontal vs Vertical Error Breakdown", height=380))
-    fig.update_yaxes(rangemode="tozero")
-    return fig
-
-
 def training_curves_figure(history_df: pd.DataFrame, metric: str = "val_ade") -> go.Figure:
     """Plot training history curves across epochs for deep models.
 
@@ -1564,7 +1580,7 @@ def training_curves_figure(history_df: pd.DataFrame, metric: str = "val_ade") ->
                 x=sub["epoch"],
                 y=sub[metric],
                 mode="lines",
-                line={"color": info.color, "width": 2},
+                line={"color": info.color, "width": 2, "dash": info.dash},
                 name=f"{info.label} (seed {seed})",
                 hovertemplate=f"{info.label} s{seed} ep %{{x}}: %{{y:.4f}}<extra></extra>",
             )
@@ -1690,40 +1706,4 @@ def eda_traffic_map_figure(
     fig.update_yaxes(
         title_text="y across runway (km)", range=[-5.2, 5.2], scaleanchor="x", scaleratio=1
     )
-    return fig
-
-
-def ablation_comparison_figure(abl_df: pd.DataFrame, metric: str = "ade_mean") -> go.Figure:
-    """Plot bar chart comparing ``main`` vs ablation experiments per model.
-
-    Args:
-        abl_df: Output of :func:`demo.core.ablation_comparison_table`.
-        metric: ``ade_mean`` or ``fde_mean``.
-
-    Returns:
-        Plotly Figure.
-    """
-    fig = go.Figure()
-    if abl_df.empty or metric not in abl_df.columns:
-        return fig
-
-    std_col = metric.replace("_mean", "_std")
-    for mname in sorted(abl_df["model"].unique(), key=model_order):
-        sub = abl_df[abl_df["model"] == mname]
-        info = model_info(mname)
-        errs = sub[std_col].to_numpy() if std_col in sub.columns else np.zeros(len(sub))
-        fig.add_trace(
-            go.Bar(
-                x=sub["experiment"],
-                y=sub[metric],
-                error_y={"type": "data", "array": errs, "visible": bool(np.any(errs > 0))},
-                marker_color=info.color,
-                name=info.label,
-            )
-        )
-
-    fig.update_layout(
-        **_layout_base(f"Ablation Comparison — {metric}", height=410), barmode="group"
-    )
-    fig.update_yaxes(title_text="km", rangemode="tozero")
     return fig

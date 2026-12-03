@@ -1,5 +1,7 @@
 """Tests for the demo data layer, 2D/3D Plotly builders and Plan B HTML export."""
 
+import json
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -16,17 +18,24 @@ import yaml  # noqa: E402
 from synthetic import write_synthetic_week  # noqa: E402
 
 from demo.core import (  # noqa: E402
+    BEST_ENSEMBLE,
+    DEFAULT_MODELS,
+    MODELS,
+    EnsembleRun,
+    ablation_gains,
     airborne_points,
     aircraft_telemetry,
     cache_dir_for,
     compatible_runs,
     discover_runs,
+    ensemble_available,
     grouped_table,
     highlights,
     horizon_table,
     icao,
     list_experiments,
     load_all_points,
+    load_ensemble_predictions,
     load_predictions,
     load_windows,
     model_info,
@@ -34,26 +43,29 @@ from demo.core import (  # noqa: E402
     model_uses_wind,
     one_run_per_model,
     plan_progress,
+    results_comparisons,
+    results_leaderboard,
+    rule_windows,
     runs_table,
     scene_catalog,
     scene_data,
     scene_key_of,
     summary_table,
+    week_label,
     wind_summary,
     with_wind,
 )
 from demo.core import test_unlocked as is_test_unlocked  # noqa: E402
 from demo.plots import (  # noqa: E402
-    ablation_comparison_figure,
-    accuracy_vs_cost_figure,
+    accuracy_vs_latency_figure,
     altitude_profile_figure,
     eda_traffic_map_figure,
     grouped_breakdown_figure,
     horizon_comparison_figure,
-    horizontal_vertical_figure,
     scene_animation_2d,
     scene_figure_2d,
     scene_figure_3d,
+    traffic_figure,
     training_curves_figure,
     window_horizon_figure,
 )
@@ -81,6 +93,16 @@ def demo_workdir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     content = yaml.safe_load(data_yaml.read_text(encoding="utf-8"))
     content.update(weeks=["7days1"], val_fraction=0.2)
     data_yaml.write_text(yaml.safe_dump(content, sort_keys=False), encoding="utf-8")
+    main_yaml = tmp_path / "configs" / "experiments" / "main.yaml"
+    main_yaml.write_text(
+        re.sub(
+            r"^test_unlocked: (true|false)",
+            "test_unlocked: false",
+            main_yaml.read_text(),
+            flags=re.M,
+        ),
+        encoding="utf-8",
+    )
     write_synthetic_week(tmp_path / "data")
     monkeypatch.setattr(splits, "VAL_SHARE_TOLERANCE", 1.0)
     monkeypatch.chdir(tmp_path)
@@ -101,6 +123,14 @@ def test_model_helpers_and_wind_summaries() -> None:
     assert neg_wind["landing"] == "+x" and neg_wind["pattern_side"] == "y>0"
     calm = wind_summary(0.2, 0.1)
     assert calm["landing"] is None and calm["pattern_side"] is None
+
+    # Weeks are labelled with their real periods (report Table 1).
+    assert week_label("7days1") == "Week 1 (Sep 2020)"
+    assert week_label("7days2") == "Week 2 (Mar 2021)"
+    # The default models exist, and every model has its own colour and marker/dash pair.
+    assert set(DEFAULT_MODELS) <= set(MODELS) and BEST_ENSEMBLE in MODELS
+    colors = [info.color for info in MODELS.values()]
+    assert len(set(colors)) == len(colors)
 
     X = np.zeros((2, 11, 8), dtype=np.float32)
     mod = with_wind(X, ["dx", "dy", "dz", "x", "y", "z", "wind_x", "wind_y"], 4.5, -2.0)
@@ -174,6 +204,70 @@ def test_core_tables_scenes_and_predictions(demo_workdir: Path) -> None:
     assert telem["present"] and telem["window_row"] is not None
     hi = highlights(windows.meta, {"constant_velocity": np.zeros(len(windows))})
     assert "physics_fails" in hi
+
+    # The report's rule picks the same kinds of key moments on any split.
+    chosen = rule_windows(windows, pos_run)
+    assert set(chosen) <= {"straight", "turning", "climbing", "descending", "all_fail"}
+    if chosen:
+        assert "all_fail" in chosen
+        assert set(chosen.values()) <= set(windows.meta["window_id"])
+        assert "all_fail" not in rule_windows(windows, None)
+
+
+def test_ensemble_predictions_are_read_not_recomputed(demo_workdir: Path) -> None:
+    """A saved ensemble is shown like a model, and its metrics feed the horizon table."""
+    runs_root = demo_workdir / "runs"
+    data_root = demo_workdir / "data"
+    cfg_dir = demo_workdir / "configs"
+    ens_root = runs_root / "ensembles"
+    run = discover_runs("main", runs_root)[0]
+    data_cfg = load_data_config(cfg_dir)
+    windows = load_windows(cache_dir_for(data_cfg, data_root, data_root / "cache"), "val")
+
+    folder = ens_root / BEST_ENSEMBLE
+    assert not ensemble_available(BEST_ENSEMBLE, "main", "val", ens_root)
+    (folder / "predictions").mkdir(parents=True)
+    (folder / "eval" / "val").mkdir(parents=True)
+    shutil.copy(run.run_dir / "predictions" / "val.parquet", folder / "predictions" / "val.parquet")
+    shutil.copy(
+        run.run_dir / "eval" / "val" / "metrics.json", folder / "eval" / "val" / "metrics.json"
+    )
+    (folder / "meta.json").write_text(json.dumps({"experiment": "main"}), encoding="utf-8")
+
+    assert ensemble_available(BEST_ENSEMBLE, "main", "val", ens_root)
+    assert not ensemble_available(BEST_ENSEMBLE, "abl_wind", "val", ens_root)
+    assert not ensemble_available(BEST_ENSEMBLE, "main", "test", ens_root)
+    positions, source = load_ensemble_predictions(BEST_ENSEMBLE, "val", windows, ens_root)
+    expected, _ = load_predictions(run, "val", windows, demo_workdir / "unused")
+    assert source == "ensemble"
+    np.testing.assert_allclose(positions, expected)
+    missing, reason = load_ensemble_predictions(BEST_ENSEMBLE, "test", windows, ens_root)
+    assert missing is None and "trajair ensemble" in reason
+
+    hdf = horizon_table([run, EnsembleRun(BEST_ENSEMBLE, ens_root)], "val")
+    assert set(hdf["model"]) == {"constant_velocity", BEST_ENSEMBLE} and len(hdf) == 24
+
+
+def test_results_tables_match_the_generated_csv() -> None:
+    """The results tab reads the report's generated tables (ensembles, intervals, ablations)."""
+    board = results_leaderboard("val")
+    if board.empty:
+        pytest.skip("results/main_summary.csv not generated")
+    summary = pd.read_csv(_REPO_ROOT / "results" / "main_summary.csv")
+    row = board.set_index("model").loc["mlp"]
+    expected = summary.set_index("model").loc["mlp"]
+    assert row["ade"] == pytest.approx(expected["val_ade_mean"])
+    assert row["ade_low"] <= row["ade"] <= row["ade_high"]
+    assert BEST_ENSEMBLE in set(board["model"])
+    assert set(board["kind"]) == {"model", "ensemble"}
+
+    comparisons = results_comparisons("val")
+    assert not comparisons.empty and "split" not in comparisons
+    gains = ablation_gains()
+    assert {"variant", "model", "gain_km", "gain_low", "gain_high"} <= set(gains.columns)
+
+    assert len(accuracy_vs_latency_figure(board).data) == len(board.dropna(subset=["cpu_ms"]))
+    assert len(traffic_figure(board).data) == 2
 
 
 def test_plots_and_plan_b_export(demo_workdir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -255,9 +349,8 @@ def test_plots_and_plan_b_export(demo_workdir: Path, monkeypatch: pytest.MonkeyP
     gdf = grouped_table(runs, "val", "by_week")
     assert isinstance(horizon_comparison_figure(hdf), go.Figure)
     assert isinstance(horizon_comparison_figure(hdf, relative_to_physics=True), go.Figure)
-    assert isinstance(accuracy_vs_cost_figure(summary, x_col="n_params_mean"), go.Figure)
+    assert len(summary) == 1
     assert isinstance(grouped_breakdown_figure(gdf), go.Figure)
-    assert isinstance(horizontal_vertical_figure(summary), go.Figure)
 
     fake_hist = pd.DataFrame(
         {"model": ["mlp", "mlp"], "seed": [1, 1], "epoch": [1, 2], "val_ade": [1.0, 0.7]}
@@ -267,16 +360,6 @@ def test_plots_and_plan_b_export(demo_workdir: Path, monkeypatch: pytest.MonkeyP
     eda_pts = airborne_points(points, max_points=500)
     assert len(eda_traffic_map_figure(eda_pts, view_3d=False).data) == 2
     assert len(eda_traffic_map_figure(eda_pts, view_3d=True).data) == 2
-
-    fake_abl = pd.DataFrame(
-        {
-            "experiment": ["main", "abl_wind"],
-            "model": ["mlp", "mlp"],
-            "ade_mean": [0.6, 0.7],
-            "ade_std": [0.02, 0.03],
-        }
-    )
-    assert len(ablation_comparison_figure(fake_abl).data) == 1
 
     html_out = export_plan_b_html(
         "main",

@@ -4,6 +4,9 @@ Nothing here imports Streamlit, so every function is testable and shared by ``ap
 ``prepare.py``. The demo only **reads** the project's outputs:
 
 - run folders (``runs/<experiment>/<model>/seed_<k>/``): metrics, history, meta, weights;
+- the ensembles' saved predictions (``runs/ensembles/<name>/``, step 2.6);
+- the generated result tables (``results/*.csv``, steps 3.1 and 3.5), so that the app shows
+  exactly the numbers of the report;
 - the window cache (``data/cache/<fingerprint>/``) and the scene files (``data/<week>/``).
 
 It never writes into a run folder (TEAM_PLAN: never edit another person's run folder).
@@ -36,6 +39,7 @@ from trajair_forecasting.models import build_model
 from trajair_forecasting.models.base import Forecaster, ModelContext
 from trajair_forecasting.registry.run import list_runs, load_run
 from trajair_forecasting.training.figures import RUNWAY_KM
+from trajair_forecasting.viz.plots import BEST_ENSEMBLE, select_flights
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 """Repository root (the demo works from any working directory)."""
@@ -44,6 +48,9 @@ DATA_ROOT = REPO_ROOT / "data"
 CACHE_ROOT = DATA_ROOT / "cache"
 DEMO_ROOT = DATA_ROOT / "demo"
 RUNS_ROOT = REPO_ROOT / "runs"
+ENSEMBLES_ROOT = RUNS_ROOT / "ensembles"
+RESULTS_DIR = REPO_ROOT / "results"
+ABLATIONS_FIGURE = REPO_ROOT / "report" / "figures" / "ablations" / "ablations.png"
 CONFIG_DIR = REPO_ROOT / "configs"
 EDA_FIGURES = REPO_ROOT / "report" / "figures" / "eda"
 EXECUTION_PLAN = REPO_ROOT / "docs" / "EXECUTION_PLAN.md"
@@ -71,35 +78,49 @@ class ModelInfo:
     Attributes:
         name: Registry name (``configs/models/<name>.yaml``).
         label: Name shown in the app.
-        family: ``physics``, ``classical`` or ``deep``.
+        family: ``physics``, ``classical``, ``deep`` or ``ensemble``.
         color: Colour used for this model in every chart.
+        symbol: Plotly marker symbol (identity is never carried by colour alone).
+        dash: Plotly line dash (the physics baseline is a dotted grey reference).
     """
 
     name: str
     label: str
     family: str
     color: str
+    symbol: str = "circle"
+    dash: str = "solid"
 
 
 MODELS: dict[str, ModelInfo] = {
     info.name: info
     for info in (
-        ModelInfo("constant_velocity", "Constant velocity", "physics", "#e6550d"),
-        ModelInfo("ridge", "Ridge", "classical", "#7570b3"),
-        ModelInfo("knn", "k-NN", "classical", "#17becf"),
-        ModelInfo("lightgbm", "LightGBM", "classical", "#2ca02c"),
-        ModelInfo("mlp", "MLP", "deep", "#ff7f0e"),
-        ModelInfo("gru", "GRU", "deep", "#d62728"),
-        ModelInfo("transformer", "Transformer", "deep", "#9467bd"),
+        ModelInfo("constant_velocity", "Constant velocity", "physics", "#7f7f7f", "circle", "dot"),
+        ModelInfo("ridge", "Ridge", "classical", "#f2a600", "square"),
+        ModelInfo("knn", "k-NN", "classical", "#ec4647", "diamond"),
+        ModelInfo("lightgbm", "LightGBM", "classical", "#008a17", "triangle-down"),
+        ModelInfo("mlp", "MLP", "deep", "#00b894", "square"),
+        ModelInfo("gru", "GRU", "deep", "#6a4ce2", "diamond"),
+        ModelInfo("transformer", "Transformer", "deep", "#e24d8b", "triangle-down"),
+        ModelInfo(BEST_ENSEMBLE, "Ensemble (NN + LightGBM)", "ensemble", "#f47230", "circle"),
     )
 }
-"""The seven models of the ladder, in ladder order (PROJECT_PLAN §3.3)."""
+"""The seven models of the ladder in ladder order (PROJECT_PLAN §3.3), then the best ensemble.
+
+Colours: the true future is blue (``#257de0``), the physics baseline a dotted grey reference,
+and the learned models take the hues of a categorical palette checked for colour-vision
+deficiency (adjacent pairs in ladder order; the default set below is safe for every pair).
+"""
+
+DEFAULT_MODELS: tuple[str, ...] = ("constant_velocity", "mlp", BEST_ENSEMBLE)
+"""Models shown when the app opens: physics, the cheapest single model and the best ensemble
+(report §9). The others are added from the "Models & Split" menu."""
 
 WEEK_LABELS: dict[str, str] = {
-    "7days1": "Week 1 (Sep-Oct)",
-    "7days2": "Week 2 (Oct-Nov)",
-    "7days3": "Week 3 (Jan-Feb)",
-    "7days4": "Week 4 (Mar-Apr)",
+    "7days1": "Week 1 (Sep 2020)",
+    "7days2": "Week 2 (Mar 2021)",
+    "7days3": "Week 3 (Jan 2021)",
+    "7days4": "Week 4 (Apr 2021)",
 }
 """Human-readable labels for the four recorded TrajAir weeks."""
 
@@ -194,6 +215,34 @@ class RunInfo:
         """
         path = self.run_dir / "history.csv"
         return pd.read_csv(path) if path.is_file() else pd.DataFrame()
+
+
+@dataclass(frozen=True)
+class EnsembleRun:
+    """An ensemble folder seen as a run by :func:`horizon_table` and :func:`grouped_table`.
+
+    Attributes:
+        name: Ensemble name (also used as the model name).
+        root: Root folder of the ensembles.
+    """
+
+    name: str
+    root: Path = ENSEMBLES_ROOT
+
+    @property
+    def model(self) -> str:
+        """The ensemble's name, used as its model name in the tables."""
+        return self.name
+
+    @property
+    def seed(self) -> int:
+        """An ensemble has no seed of its own (0)."""
+        return 0
+
+    def metrics(self, split: str) -> dict[str, Any] | None:
+        """Read ``eval/<split>/metrics.json`` (``None`` if not evaluated)."""
+        path = Path(self.root) / self.name / "eval" / split / "metrics.json"
+        return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
 
 
 def read_run(run_dir: Path) -> RunInfo:
@@ -377,11 +426,13 @@ def summary_table(table: pd.DataFrame) -> pd.DataFrame:
     return out.sort_values("model", key=lambda s: s.map(model_order)).reset_index(drop=True)
 
 
-def horizon_table(runs: list[RunInfo], split: str, pred_step: int = 10) -> pd.DataFrame:
+def horizon_table(
+    runs: list[RunInfo | EnsembleRun], split: str, pred_step: int = 10
+) -> pd.DataFrame:
     """Error by horizon of every run (the report's central figure).
 
     Args:
-        runs: Runs.
+        runs: Runs (and ensembles, as :class:`EnsembleRun`).
         split: ``val`` or ``test``.
         pred_step: Seconds between two predicted points.
 
@@ -400,7 +451,7 @@ def horizon_table(runs: list[RunInfo], split: str, pred_step: int = 10) -> pd.Da
     return pd.DataFrame(rows)
 
 
-def grouped_table(runs: list[RunInfo], split: str, key: str) -> pd.DataFrame:
+def grouped_table(runs: list[RunInfo | EnsembleRun], split: str, key: str) -> pd.DataFrame:
     """Metrics per group (``by_week`` or ``by_traffic``) of every run.
 
     Args:
@@ -989,6 +1040,57 @@ def one_run_per_model(runs: list[RunInfo], seed: int | None = None) -> dict[str,
     return chosen
 
 
+# --------------------------------------------------------------------------- ensembles
+
+
+def ensemble_available(name: str, experiment: str, split: str, root: Path = ENSEMBLES_ROOT) -> bool:
+    """Tell whether an ensemble of an experiment's runs has saved predictions for a split.
+
+    Args:
+        name: Ensemble name (``configs/ensembles.yaml``).
+        experiment: Experiment shown by the app.
+        split: ``val`` or ``test``.
+        root: Root folder of the ensembles.
+
+    Returns:
+        ``True`` if ``<root>/<name>/predictions/<split>.parquet`` exists and the ensemble's
+        members belong to ``experiment``.
+    """
+    folder = Path(root) / name
+    meta_path = folder / "meta.json"
+    if not meta_path.is_file() or not (folder / "predictions" / f"{split}.parquet").is_file():
+        return False
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    return meta.get("experiment") == experiment
+
+
+def load_ensemble_predictions(
+    name: str, split: str, windows: WindowSet, root: Path = ENSEMBLES_ROOT
+) -> tuple[np.ndarray | None, str]:
+    """Read an ensemble's saved predictions (written by ``trajair ensemble``).
+
+    An ensemble is never recomputed by the demo: it only averages saved predictions.
+
+    Args:
+        name: Ensemble name.
+        split: ``val`` or ``test``.
+        windows: Windows of the split.
+        root: Root folder of the ensembles.
+
+    Returns:
+        ``(positions (N, T, 3) float32, "ensemble")``, or ``(None, reason)``.
+    """
+    path = Path(root) / name / "predictions" / f"{split}.parquet"
+    if not path.is_file():
+        return None, "no saved predictions (run `trajair ensemble`)"
+    aligned = _align(
+        windows.meta["window_id"].to_numpy(), pd.read_parquet(path), windows.P_true.shape[1]
+    )
+    if aligned is None:
+        return None, "saved predictions do not cover these windows"
+    return aligned, "ensemble"
+
+
 # --------------------------------------------------------------------------- highlights
 
 HIGHLIGHT_KINDS: tuple[str, ...] = (
@@ -1006,6 +1108,37 @@ HIGHLIGHT_KINDS: tuple[str, ...] = (
 """Kinds of remarkable moments, in display order."""
 
 
+def rule_windows(windows: WindowSet, ensemble_positions: np.ndarray | None) -> dict[str, str]:
+    """Pick the test flights of the report's qualitative figure, with the report's rule.
+
+    A straight, a turning, a climbing and a descending window (the rule of the per-epoch
+    figures), plus ``all_fail``: the window at the 99th percentile of the best ensemble's
+    error (the report's failure case). Same rule, same windows as
+    ``report/figures/qualitative/flights.png``.
+
+    Args:
+        windows: Test windows.
+        ensemble_positions: Best ensemble's predictions ``(N, T, 3)``; without them the
+            failure case is left out.
+
+    Returns:
+        ``{kind: window_id}``; empty if the rule cannot be applied.
+    """
+    if ensemble_positions is None:
+        ade = np.zeros(len(windows))
+    else:
+        ade = window_errors(ensemble_positions, windows.P_true).mean(axis=1)
+    try:
+        flights = select_flights(windows, ade)
+    except ValueError:
+        return {}
+    ids = windows.meta["window_id"].to_numpy()
+    out = {kind: str(ids[i]) for kind, i in flights.items() if kind != "failure"}
+    if ensemble_positions is not None:
+        out["all_fail"] = str(ids[flights["failure"]])
+    return out
+
+
 def highlights(
     meta: pd.DataFrame,
     ade: dict[str, np.ndarray],
@@ -1018,7 +1151,8 @@ def highlights(
     Args:
         meta: Window metadata of the split.
         ade: ``{model: per-window ADE (N,)}`` for the models shown.
-        fixed: The four fixed validation windows (``straight``, ``turning``, ...).
+        fixed: Windows chosen by rule (``straight``, ``turning``, ...): the four fixed
+            validation windows, or the report's test flights (:func:`rule_windows`).
 
     Returns:
         ``{kind: window_id}`` for the kinds that can be computed.
@@ -1051,7 +1185,7 @@ def highlights(
         out["physics_wins"] = best(best_learned - physics)
     if len(models) >= 2:
         out["disagree"] = best(stack.max(axis=0) - stack.min(axis=0))
-        out["all_fail"] = best(stack.min(axis=0))
+        out.setdefault("all_fail", best(stack.min(axis=0)))
         out["all_good"] = best(-stack.max(axis=0))
     return {kind: out[kind] for kind in HIGHLIGHT_KINDS if kind in out}
 
@@ -1187,7 +1321,102 @@ def plan_progress(path: Path = EXECUTION_PLAN) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-# --------------------------------------------------------------------------- literature & ablations
+# --------------------------------------------------------------------------- generated results
+
+
+def _read_results(name: str, results_dir: Path) -> pd.DataFrame:
+    """Read ``results/<name>.csv`` (empty if missing)."""
+    path = Path(results_dir) / f"{name}.csv"
+    return pd.read_csv(path) if path.is_file() else pd.DataFrame()
+
+
+def results_leaderboard(
+    split: str, experiment: str = "main", results_dir: Path = RESULTS_DIR
+) -> pd.DataFrame:
+    """Accuracy and cost of every model and ensemble, from the report's generated tables.
+
+    Args:
+        split: ``val`` or ``test``.
+        experiment: Experiment of the tables (``main``).
+        results_dir: Folder of ``trajair aggregate`` / ``trajair intervals`` outputs.
+
+    Returns:
+        One row per model or ensemble, in the order of ``<experiment>_summary.csv``:
+        ``model, label, kind, n_runs, ade, ade_std, ade_low, ade_high, fde, fde_std,
+        ade_horiz, err_z, ade_alone, ade_with_traffic, n_params, cpu_ms`` (km and ms);
+        empty if the split was not evaluated.
+    """
+    summary = _read_results(f"{experiment}_summary", results_dir)
+    column = f"{split}_ade_mean"
+    if summary.empty or column not in summary or summary[column].isna().all():
+        return pd.DataFrame()
+    table = pd.DataFrame(
+        {
+            "model": summary["model"],
+            "label": summary["label"],
+            "kind": summary["kind"],
+            "n_runs": summary["n_runs"],
+            "ade": summary[f"{split}_ade_mean"],
+            "ade_std": summary[f"{split}_ade_std"],
+            "fde": summary[f"{split}_fde_mean"],
+            "fde_std": summary[f"{split}_fde_std"],
+            "ade_horiz": summary[f"{split}_ade_horiz_mean"],
+            "err_z": summary[f"{split}_err_z_mean"],
+            "ade_alone": summary[f"{split}_ade_alone_mean"],
+            "ade_with_traffic": summary[f"{split}_ade_with_traffic_mean"],
+            "n_params": summary["n_params"],
+            "cpu_ms": summary["cpu_batch_1_ms"],
+        }
+    )
+    intervals = _read_results(f"{experiment}_intervals", results_dir)
+    if not intervals.empty:
+        ci = intervals[intervals["split"] == split].set_index("name")
+        table["ade_low"] = table["model"].map(ci["ade_low"])
+        table["ade_high"] = table["model"].map(ci["ade_high"])
+    return table.dropna(subset=["ade"]).reset_index(drop=True)
+
+
+def results_comparisons(
+    split: str, experiment: str = "main", results_dir: Path = RESULTS_DIR
+) -> pd.DataFrame:
+    """Paired differences with their 95% intervals (report §7.3), for one split.
+
+    Args:
+        split: ``val`` or ``test``.
+        experiment: Experiment of the tables.
+        results_dir: Folder of the generated tables.
+
+    Returns:
+        ``comparison, question, delta_ade, delta_low, delta_high, significant,
+        share_scenes_a_better``; empty if missing.
+    """
+    table = _read_results(f"{experiment}_comparisons", results_dir)
+    if table.empty:
+        return table
+    return table[table["split"] == split].drop(columns=["split"]).reset_index(drop=True)
+
+
+def ablation_gains(results_dir: Path = RESULTS_DIR) -> pd.DataFrame:
+    """Validation gain of every ablation over its reference, on the common windows (§7.7).
+
+    Args:
+        results_dir: Folder of the generated tables.
+
+    Returns:
+        ``results/ablations.csv`` with a readable ``variant`` column; positive gains mean
+        a lower error than the reference. Empty if missing.
+    """
+    table = _read_results("ablations", results_dir)
+    if table.empty:
+        return table
+    from trajair_forecasting.viz.plots import ablation_label
+
+    table = table.assign(variant=table["experiment"].map(ablation_label))
+    table["model"] = table["model"].map(lambda m: model_info(m).label)
+    return table
+
+
+# --------------------------------------------------------------------------- literature
 
 LITERATURE_BENCHMARKS: tuple[dict[str, Any], ...] = (
     {
@@ -1225,112 +1454,8 @@ LITERATURE_BENCHMARKS: tuple[dict[str, Any], ...] = (
         "fde_km": 4.21,
         "protocol": "K=1",
     },
-    {
-        "model": "Nearest neighbour (published)",
-        "approach": "Training set lookup (best of 5)",
-        "ade_km": 2.76,
-        "fde_km": 2.49,
-        "protocol": "minADE5",
-    },
 )
-"""Published TrajAir benchmarks cited for context in PROJECT_PLAN §3.3."""
-
-ABLATION_SPECS: tuple[dict[str, str], ...] = (
-    {
-        "prefix": "abl_wind",
-        "title": "Wind removal",
-        "change": "Drop wind_x and wind_y (8 -> 6 features)",
-        "question": "Does knowing the wind (which selects the runway pattern side) help?",
-    },
-    {
-        "prefix": "abl_noise",
-        "title": "Position noise augmentation",
-        "change": "Gaussian jitter during training (0.5x / 1x / 2x ADS-B jitter)",
-        "question": "Does training with realistic ADS-B position noise improve generalisation?",
-    },
-    {
-        "prefix": "abl_hist",
-        "title": "Observation history length",
-        "change": "11 s -> 30 s -> 60 s past context",
-        "question": (
-            "Does a longer past help predict turns, and who benefits most (GRU vs Transformer)?"
-        ),
-    },
-    {
-        "prefix": "abl_neighbor",
-        "title": "Nearest-neighbour traffic",
-        "change": "Add relative position, distance and flag of closest aircraft (8 -> 13 features)",
-        "question": "Does modelling the nearest aircraft improve predictions in traffic?",
-    },
-)
-"""The four planned ablations (PROJECT_PLAN §4.1, EXECUTION_PLAN Phase 4)."""
-
-
-def ablation_experiments(runs_root: Path = RUNS_ROOT) -> list[str]:
-    """List experiment folders that represent ablations (``abl_*``).
-
-    Args:
-        runs_root: Root folder of all runs.
-
-    Returns:
-        Sorted ablation experiment names that have at least one run.
-    """
-    return [exp for exp in list_experiments(runs_root) if exp.startswith("abl_")]
-
-
-def ablation_comparison_table(split: str, runs_root: Path = RUNS_ROOT) -> pd.DataFrame:
-    """Compare all ablation runs against their corresponding ``main`` models.
-
-    Args:
-        split: ``val`` or ``test``.
-        runs_root: Root folder of all runs.
-
-    Returns:
-        Summary rows across ``main`` and every ``abl_*`` experiment with
-        ``experiment, model, label, n_seeds, ade_mean, ade_std, fde_mean, fde_std,
-        delta_ade_km, delta_fde_km``.
-    """
-    exps = ablation_experiments(runs_root)
-    if not exps:
-        return pd.DataFrame()
-    main_runs = discover_runs("main", runs_root)
-    main_summary = summary_table(runs_table(main_runs, split))
-    main_ade = (
-        dict(zip(main_summary["model"], main_summary["ade_mean"], strict=True))
-        if not main_summary.empty
-        else {}
-    )
-    main_fde = (
-        dict(zip(main_summary["model"], main_summary["fde_mean"], strict=True))
-        if not main_summary.empty
-        else {}
-    )
-
-    frames = []
-    if not main_summary.empty:
-        frames.append(main_summary.assign(experiment="main"))
-    for exp in exps:
-        runs = discover_runs(exp, runs_root)
-        tbl = summary_table(runs_table(runs, split))
-        if not tbl.empty:
-            frames.append(tbl.assign(experiment=exp))
-    if not frames:
-        return pd.DataFrame()
-
-    combined = pd.concat(frames, ignore_index=True)
-    combined["delta_ade_km"] = [
-        row["ade_mean"] - main_ade[row["model"]]
-        if row["model"] in main_ade and pd.notna(row["ade_mean"])
-        else np.nan
-        for _, row in combined.iterrows()
-    ]
-    combined["delta_fde_km"] = [
-        row["fde_mean"] - main_fde[row["model"]]
-        if row["model"] in main_fde and pd.notna(row["fde_mean"])
-        else np.nan
-        for _, row in combined.iterrows()
-    ]
-    return combined
+"""Published TrajAir results (best of 5, test, mean of the four weeks), as in report Table 5."""
 
 
 def aircraft_telemetry(

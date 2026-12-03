@@ -18,13 +18,15 @@ import pandas as pd  # noqa: E402
 import streamlit as st  # noqa: E402
 
 from demo.core import (  # noqa: E402
-    ABLATION_SPECS,
+    ABLATIONS_FIGURE,
+    BEST_ENSEMBLE,
     DATA_ROOT,
+    DEFAULT_MODELS,
     EDA_FIGURES,
     LITERATURE_BENCHMARKS,
-    MODELS,
     RUNS_ROOT,
-    ablation_comparison_table,
+    EnsembleRun,
+    ablation_gains,
     airborne_points,
     aircraft_telemetry,
     cache_dir_for,
@@ -32,6 +34,7 @@ from demo.core import (  # noqa: E402
     compatible_runs,
     default_data_config,
     discover_runs,
+    ensemble_available,
     figure_windows,
     grouped_table,
     highlights,
@@ -40,6 +43,7 @@ from demo.core import (  # noqa: E402
     icao,
     list_experiments,
     load_all_points,
+    load_ensemble_predictions,
     load_model,
     load_predictions,
     load_windows,
@@ -47,11 +51,12 @@ from demo.core import (  # noqa: E402
     model_uses_wind,
     one_run_per_model,
     plan_progress,
-    runs_table,
+    results_comparisons,
+    results_leaderboard,
+    rule_windows,
     scene_catalog,
     scene_data,
     scene_key_of,
-    summary_table,
     test_unlocked,
     week_label,
     wind_summary,
@@ -59,15 +64,14 @@ from demo.core import (  # noqa: E402
     with_wind,
 )
 from demo.plots import (  # noqa: E402
-    ablation_comparison_figure,
-    accuracy_vs_cost_figure,
+    accuracy_vs_latency_figure,
     altitude_profile_figure,
     eda_traffic_map_figure,
     grouped_breakdown_figure,
     horizon_comparison_figure,
-    horizontal_vertical_figure,
     scene_animation_2d,
     scene_figure_3d,
+    traffic_figure,
     training_curves_figure,
     window_horizon_figure,
 )
@@ -160,14 +164,6 @@ _HIGHLIGHT_LABELS: dict[str, str] = {
     "physics_fails": "Physics Fails",
 }
 
-_COST_LABELS: dict[str, str] = {
-    "n_params_mean": "Model parameters",
-    "flops_per_sample_mean": "Compute cost (FLOPs / sample)",
-    "train_time_s_mean": "Training time (s)",
-    "checkpoint_bytes_mean": "Checkpoint size (bytes)",
-    "epochs_run_mean": "Epochs trained",
-}
-
 _BASE_CSS = """
 <style>
     [data-testid="stSidebar"], [data-testid="collapsedControl"] {display: none;}
@@ -214,8 +210,8 @@ _BASE_CSS = """
     }
     div[data-testid="stVerticalBlock"] > div {gap: 0.35rem;}
     div[data-testid="stMetric"] {
-        background: #f8f9fb;
-        border: 1px solid #e6e9ef;
+        background: rgba(128, 128, 128, 0.10);
+        border: 1px solid rgba(128, 128, 128, 0.35);
         border-radius: 6px;
         padding: 0.30rem 0.50rem;
     }
@@ -290,6 +286,16 @@ def _get_predictions(
     preds: dict[str, np.ndarray] = {}
     issues: dict[str, str] = {}
     for mname in selected_models:
+        if mname == BEST_ENSEMBLE:
+            key = ("ensemble", mname, 0, split)
+            if key not in cache_map:
+                pos, src = load_ensemble_predictions(mname, split, windows)
+                if pos is None:
+                    issues[mname] = src
+                    continue
+                cache_map[key] = (pos, src)
+            preds[mname], _ = cache_map[key]
+            continue
         run = chosen_runs.get(mname)
         if run is None:
             continue
@@ -389,7 +395,13 @@ def _cached_ade_and_highlights(
         mname: window_errors(pos, windows.P_true).mean(axis=-1)
         for mname, pos in predictions.items()
     }
-    fixed = figure_windows(cache_dir) if split == "val" else {}
+    if split == "val":
+        fixed = figure_windows(cache_dir)
+    else:
+        ensemble = predictions.get(BEST_ENSEMBLE)
+        if ensemble is None:
+            ensemble, _ = load_ensemble_predictions(BEST_ENSEMBLE, split, windows)
+        fixed = rule_windows(windows, ensemble)
     hi = highlights(windows.meta, per_window_ade, fixed=fixed)
     st.session_state["ade_hi_cache"] = {"key": key, "ade": per_window_ade, "hi": hi}
     return per_window_ade, hi
@@ -420,11 +432,16 @@ def _render_right_panel(
     telem = aircraft_telemetry(sdata, windows, chosen_aircraft, t_cur)
     if telem.get("present"):
         m1, m2, m3, m4 = st.columns(4)
-        m1.metric("Speed", f"{telem['speed_mps']:.0f} m/s", f"{telem['speed_kt']:.0f} kt")
-        m2.metric("Altitude", f"{telem['z_km']:.2f} km", f"{telem['z_ft']:.0f} ft")
-        m3.metric("Climb", f"{telem['climb_mps']:+.1f} m/s", f"{telem['climb_fpm']:+.0f} fpm")
+        neutral = {"delta_color": "off", "delta_arrow": "off"}
+        m1.metric(
+            "Speed", f"{telem['speed_mps']:.0f} m/s", f"{telem['speed_kt']:.0f} kt", **neutral
+        )
+        m2.metric("Altitude", f"{telem['z_km']:.2f} km", f"{telem['z_ft']:.0f} ft", **neutral)
+        m3.metric(
+            "Climb", f"{telem['climb_mps']:+.1f} m/s", f"{telem['climb_fpm']:+.0f} fpm", **neutral
+        )
         ws = wind_summary(telem["wind_x"], telem["wind_y"])
-        m4.metric("Wind", f"{ws['speed_mps']:.1f} m/s", f"x={telem['wind_x']:+.1f}")
+        m4.metric("Wind", f"{ws['speed_mps']:.1f} m/s", f"x={telem['wind_x']:+.1f}", **neutral)
 
         traffic_txt = (
             f"With traffic ({telem['nearest_km']:.2f} km, {telem['n_other']} other)"
@@ -435,10 +452,7 @@ def _render_right_panel(
 
     row_idx = telem.get("window_row")
     whatif_row = (
-        {
-            m: (arr[int(row_idx)] if arr.ndim == 3 else arr)
-            for m, arr in whatif_preds_all.items()
-        }
+        {m: (arr[int(row_idx)] if arr.ndim == 3 else arr) for m, arr in whatif_preds_all.items()}
         if whatif_preds_all and row_idx is not None
         else None
     )
@@ -671,10 +685,17 @@ def _render_simulation_tab(
                             for m in selected_models
                             if m in chosen_runs and model_uses_wind(chosen_runs[m])
                         ]
+                        st.caption(
+                            "Re-runs the selected models on this window with another wind "
+                            "(dash-dot ★). Our ablation found that the raw wind does not "
+                            "make predictions more accurate: removing it improved every model "
+                            "on the test set (report §7.7). The models mostly read it as the "
+                            "runway in use."
+                        )
                         if not wind_runs:
                             st.info(
-                                "No wind-aware model trained yet (physics ignores wind). "
-                                "Ridge/MLP/GRU/Transformer will respond live once trained."
+                                "None of the selected models uses the wind "
+                                "(physics and ensembles are not re-run)."
                             )
                         elif use_whatif:
                             whatif_preds_all = {}
@@ -840,107 +861,129 @@ def _render_simulation_tab(
 # --------------------------------------------------------------------------- Tab 2: Results
 
 
-def _render_results_tab(experiment: str, split: str, runs: list, data_cfg) -> None:
-    """Render leaderboard, horizon curve, cost scatter, breakdowns & training curves."""
-    table = runs_table(runs, split)
-    summary = summary_table(table)
+def _fmt_ci(row: pd.Series) -> str:
+    """Format the 95% scene-bootstrap interval of a leaderboard row's ADE."""
+    low, high = row.get("ade_low"), row.get("ade_high")
+    return f"{low:.3f}–{high:.3f}" if pd.notna(low) and pd.notna(high) else "—"
 
-    c_top1, c_top2 = st.columns([1.25, 1.0])
+
+def _short_label(label: str) -> str:
+    """Shorten an ensemble's label for narrow tables (``Ens. NN+LGBM (3 seeds)``)."""
+    if not label.startswith("Ensemble: "):
+        return label
+    short = label.replace("Ensemble: networks", "Ens. NN").replace(" + LightGBM", "+LGBM")
+    return short.replace(" + k-NN", "+kNN")
+
+
+def _fmt_pm(mean: float, std: float, n_runs: int) -> str:
+    """Format a mean, with its seed standard deviation when there are several runs."""
+    if pd.isna(mean):
+        return "—"
+    return f"{mean:.3f} ± {std:.3f}" if n_runs > 1 and pd.notna(std) else f"{mean:.3f}"
+
+
+def _render_results_tab(experiment: str, split: str, runs: list, data_cfg) -> None:
+    """Render the report's results: leaderboard, horizons, cost, comparisons, traffic.
+
+    Every number comes from the generated tables (``results/*.csv``) or the runs' and
+    ensembles' ``metrics.json``, never typed by hand, so the app and the report agree.
+    """
+    board = results_leaderboard(split, experiment)
+    split_name = "test" if split == "test" else "validation"
+    if board.empty:
+        st.info(f"No generated results for `{experiment}` on `{split}` (run `trajair aggregate`).")
+        return
+
+    c_top1, c_top2 = st.columns([1.45, 1.0])
     with c_top1:
-        st.markdown("**Model Ladder: Accuracy & Cost**")
-        if summary.empty:
-            st.info(f"No evaluated runs on `{split}` for experiment `{experiment}` yet.")
-        else:
-            display_rows = []
-            present = {row["model"]: row for _, row in summary.iterrows()}
-            for mname, minfo in MODELS.items():
-                if mname in present:
-                    r = present[mname]
-                    seeds = int(r["n_seeds"])
-                    flops = r.get("flops_per_sample_mean")
-                    display_rows.append(
-                        {
-                            "Model": minfo.label,
-                            "Family": minfo.family,
-                            "Seeds": seeds,
-                            "ADE (km)": _fmt_mean_std(r, "ade", seeds),
-                            "FDE (km)": _fmt_mean_std(r, "fde", seeds),
-                            "Horiz": _fmt_mean_std(r, "ade_horiz", seeds),
-                            "Vert |dz|": _fmt_mean_std(r, "err_z", seeds),
-                            "Params": (
-                                f"{int(r['n_params_mean']):,}"
-                                if pd.notna(r.get("n_params_mean"))
-                                else "0"
-                            ),
-                            "FLOPs": f"{int(flops):,}" if pd.notna(flops) else "—",
-                            "Train (s)": (
-                                f"{r['train_time_s_mean']:.1f}"
-                                if pd.notna(r.get("train_time_s_mean"))
-                                else "—"
-                            ),
-                        }
-                    )
-                else:
-                    display_rows.append(
-                        {
-                            "Model": minfo.label,
-                            "Family": minfo.family,
-                            "Seeds": 0,
-                            "ADE (km)": "Pending",
-                            "FDE (km)": "—",
-                            "Horiz": "—",
-                            "Vert |dz|": "—",
-                            "Params": "—",
-                            "FLOPs": "—",
-                            "Train (s)": "—",
-                        }
-                    )
-            st.dataframe(pd.DataFrame(display_rows), hide_index=True, width="stretch")
+        st.markdown(
+            f"**Accuracy and cost on the {split_name} set** "
+            "*(networks: mean ± std of 3 seeds; 95% interval over resampled scenes)*"
+        )
+        rows = []
+        for _, r in board.iterrows():
+            n_runs = int(r["n_runs"])
+            rows.append(
+                {
+                    "Model": _short_label(str(r["label"])),
+                    "Runs": n_runs,
+                    "ADE (km)": _fmt_pm(r["ade"], r["ade_std"], n_runs),
+                    "95% interval": _fmt_ci(r),
+                    "FDE (km)": _fmt_pm(r["fde"], r["fde_std"], n_runs),
+                    "Horizontal": f"{r['ade_horiz']:.3f}",
+                    "Vertical": f"{r['err_z']:.3f}",
+                    "Params": f"{int(r['n_params']):,}" if pd.notna(r["n_params"]) else "—",
+                    "CPU ms": f"{r['cpu_ms']:.3g}" if pd.notna(r["cpu_ms"]) else "—",
+                }
+            )
+        st.dataframe(
+            pd.DataFrame(rows),
+            hide_index=True,
+            width="stretch",
+            height=545,
+            column_config={"Model": st.column_config.TextColumn(width="medium")},
+        )
 
     with c_top2:
-        st.markdown("**Literature Context** *(minADE5 vs our K=1)*")
-        st.dataframe(pd.DataFrame(LITERATURE_BENCHMARKS), hide_index=True, width="stretch")
+        st.markdown("**Published results** *(best of 5 predictions, test; ours: 1 prediction)*")
+        lit = pd.DataFrame(LITERATURE_BENCHMARKS)
+        st.dataframe(
+            pd.DataFrame(
+                {
+                    "Published model": lit["model"],
+                    "ADE (km)": lit["ade_km"].map(lambda v: f"{v:.2f}"),
+                    "FDE (km)": lit["fde_km"].map(lambda v: f"{v:.2f}"),
+                    "Scored": lit["protocol"],
+                }
+            ),
+            hide_index=True,
+            width="stretch",
+        )
+        st.caption(
+            "Best of 5 keeps the guess closest to the true future, which favours multimodal "
+            "models. Constant velocity makes 5 identical guesses: it is the exact anchor "
+            "(published 1.86 km)."
+        )
+        st.markdown("**Which differences are real?** *(paired, 95% interval over scenes)*")
+        comp = results_comparisons(split, experiment)
+        if not comp.empty:
+            st.dataframe(
+                pd.DataFrame(
+                    {
+                        "Comparison (A − B)": comp["comparison"].map(_short_label),
+                        "Δ ADE (km)": comp["delta_ade"].map(lambda v: f"{v:+.3f}"),
+                        "95% interval": [
+                            f"{lo:+.3f} … {hi:+.3f}"
+                            for lo, hi in zip(comp["delta_low"], comp["delta_high"], strict=True)
+                        ],
+                        "Real?": comp["significant"].map({True: "yes", False: "no"}),
+                    }
+                ),
+                hide_index=True,
+                width="stretch",
+            )
 
+    shown = [*runs, EnsembleRun(BEST_ENSEMBLE)]
     c1, c2 = st.columns([1.25, 1.0])
     with c1:
-        hdf = horizon_table(runs, split, pred_step=data_cfg.pred_step)
+        hdf = horizon_table(shown, split, pred_step=data_cfg.pred_step)
         u1, u2 = st.columns(2)
         unit = u1.radio("Unit", ["km", "m"], horizontal=True)
         rel = u2.checkbox(
-            "Relative gain vs Physics (%)",
+            "Relative to physics (%)",
             value=False,
-            help="Percentage error change relative to Constant Velocity at each horizon.",
+            help="Error change relative to constant velocity at each horizon.",
         )
         _chart(horizon_comparison_figure(hdf, unit=unit, relative_to_physics=rel))
-
     with c2:
-        cost_opts = [
-            col
-            for col in summary.columns
-            if col.endswith("_mean")
-            and col not in ("ade_mean", "fde_mean", "ade_horiz_mean", "err_z_mean")
-            and summary[col].notna().any()
-        ]
-        if cost_opts:
-            x_col = st.selectbox(
-                "Cost metric (X-axis)",
-                cost_opts,
-                index=0,
-                format_func=lambda c: _COST_LABELS.get(c, c),
-            )
-            _chart(accuracy_vs_cost_figure(summary, x_col=x_col, y_col="ade_mean", log_x=True))
-        else:
-            st.info("Accuracy vs Cost scatter appears once models with cost metadata run.")
+        _chart(accuracy_vs_latency_figure(board))
 
-    b1, b2, b3 = st.columns(3)
+    b1, b2 = st.columns(2)
     with b1:
-        tdf = grouped_table(runs, split, "by_traffic")
-        _chart(grouped_breakdown_figure(tdf, metric="ade", title="Alone vs Traffic (< 2 km)"))
+        _chart(traffic_figure(board))
     with b2:
-        wdf = grouped_table(runs, split, "by_week")
-        _chart(grouped_breakdown_figure(wdf, metric="ade", title="ADE across the 4 Recorded Weeks"))
-    with b3:
-        _chart(horizontal_vertical_figure(summary))
+        wdf = grouped_table(shown, split, "by_week")
+        _chart(grouped_breakdown_figure(wdf, metric="ade", title="ADE per recorded week"))
 
     hist = history_table(runs)
     if not hist.empty:
@@ -954,35 +997,48 @@ def _render_results_tab(experiment: str, split: str, runs: list, data_cfg) -> No
 # --------------------------------------------------------------------------- Tab 3: Ablations
 
 
-def _render_ablations_tab(split: str) -> None:
-    """Render planned and completed ablation studies."""
-    c1, c2 = st.columns([1.0, 1.2])
-    with c1:
-        st.markdown("**Planned Ablation Studies (Phase 4)**")
-        st.dataframe(pd.DataFrame(ABLATION_SPECS), hide_index=True, width="stretch")
-
-    with c2:
-        abl_df = ablation_comparison_table(split, RUNS_ROOT)
-        if abl_df.empty:
-            st.info("No ablation runs (`runs/abl_*`) yet. Results will appear automatically.")
+def _render_ablations_tab() -> None:
+    """Render the ablation results of the report (§7.7): figure and gains with intervals."""
+    st.markdown(
+        "**Does more information help?** Each variant changes one thing (history 30/60 s, "
+        "nearest aircraft, noise augmentation, no wind), then the factors that helped are "
+        "combined and a larger re-tuned network is tried. Every variant is compared with its "
+        "reference on the same validation windows (47,263 windows, 63 scenes); a positive "
+        "gain is a lower error. The decision rule was fixed before running: a gain of at "
+        "least 0.005 km, larger than the seed spread."
+    )
+    left, right = st.columns([1.15, 1.0], gap="medium")
+    with left:
+        if ABLATIONS_FIGURE.is_file():
+            st.image(str(ABLATIONS_FIGURE), width="stretch")
+        else:
+            st.info("Run `trajair figures` to draw the ablation figure.")
+    with right:
+        gains = ablation_gains()
+        if gains.empty:
+            st.info("No ablation results (`results/ablations.csv`).")
             return
-        metric_choice = st.radio("Metric", ["ade_mean", "fde_mean"], horizontal=True)
-        _chart(ablation_comparison_figure(abl_df, metric=metric_choice))
-        cols = [
-            c
-            for c in (
-                "experiment",
-                "label",
-                "n_seeds",
-                "ade_mean",
-                "ade_std",
-                "delta_ade_km",
-                "fde_mean",
-                "delta_fde_km",
-            )
-            if c in abl_df.columns
-        ]
-        st.dataframe(abl_df[cols], hide_index=True, width="stretch")
+        st.dataframe(
+            pd.DataFrame(
+                {
+                    "Variant": gains["variant"],
+                    "Model": gains["model"],
+                    "Gain (km)": gains["gain_km"].map(lambda v: f"{v:+.3f}"),
+                    "95% interval": [
+                        f"{lo:+.3f} … {hi:+.3f}"
+                        for lo, hi in zip(gains["gain_low"], gains["gain_high"], strict=True)
+                    ],
+                    "Real?": gains["significant"].map({True: "yes", False: "no"}),
+                }
+            ),
+            hide_index=True,
+            width="stretch",
+            height=560,
+        )
+        st.caption(
+            "Main finding: more inputs do not help the networks; removing the wind helps "
+            "every model on the test set (report §7.7)."
+        )
 
 
 # --------------------------------------------------------------------------- Tab 4: EDA
@@ -1034,13 +1090,24 @@ def _render_eda_tab(cache_dir: Path, data_cfg) -> None:
 # --------------------------------------------------------------------------- Tab 5: Project & Plan
 
 
-def _render_project_tab() -> None:
+def _render_project_tab(split: str) -> None:
     """Render concise project overview and live EXECUTION_PLAN progress."""
-    k1, k2, k3, k4 = st.columns(4)
-    k1.metric("Input", "11 s @ 1 Hz", "8 features (dx..wind)")
-    k2.metric("Output", "12 points (120 s)", "Offsets Δp (km)")
-    k3.metric("Split", "Whole scenes", "Val 15% · Skip 5 train")
-    k4.metric("Physics baseline", "1.810 km ADE", "4.155 km FDE")
+    board = results_leaderboard(split)
+    by_model = board.set_index("model") if not board.empty else pd.DataFrame()
+    neutral = {"delta_color": "off", "delta_arrow": "off"}
+    k1, k2, k3, k4, k5 = st.columns(5)
+    k1.metric("Input", "11 s @ 1 Hz", "track + wind", **neutral)
+    k2.metric("Output", "12 points (120 s)", "offsets from p(t), km", **neutral)
+    k3.metric("Split", "Whole scenes", "test used once, at the end", **neutral)
+    for column, name, label in (
+        (k4, "constant_velocity", "Physics"),
+        (k5, BEST_ENSEMBLE, "Best ensemble"),
+    ):
+        if name in by_model.index:
+            r = by_model.loc[name]
+            column.metric(
+                f"{label} ({split})", f"{r['ade']:.3f} km ADE", f"{r['fde']:.3f} km FDE", **neutral
+            )
 
     prog = plan_progress()
     if not prog.empty:
@@ -1079,7 +1146,7 @@ def main() -> None:
     if experiment not in experiments:
         experiment = experiments[0]
     unlocked = test_unlocked(experiment)
-    split = st.session_state.get("cfg_split", "val")
+    split = st.session_state.get("cfg_split", "test" if unlocked else "val")
     if not unlocked:
         split = "val"
 
@@ -1087,8 +1154,11 @@ def main() -> None:
     compat_runs, _ = compatible_runs(all_runs, cache_dir)
     chosen_runs = one_run_per_model(compat_runs, seed=1)
     available_models = list(chosen_runs.keys())
-    selected_models = st.session_state.get("cfg_models", available_models)
-    selected_models = [m for m in selected_models if m in available_models] or available_models
+    if ensemble_available(BEST_ENSEMBLE, experiment, split):
+        available_models.append(BEST_ENSEMBLE)
+    defaults = [m for m in DEFAULT_MODELS if m in available_models] or available_models
+    selected_models = st.session_state.get("cfg_models", defaults)
+    selected_models = [m for m in selected_models if m in available_models] or defaults
 
     _render_topbar(experiment, split, unlocked, selected_models)
 
@@ -1114,11 +1184,11 @@ def main() -> None:
     with tab2:
         _render_results_tab(experiment, split, all_runs, data_cfg)
     with tab3:
-        _render_ablations_tab(split)
+        _render_ablations_tab()
     with tab4:
         _render_eda_tab(cache_dir, data_cfg)
     with tab5:
-        _render_project_tab()
+        _render_project_tab(split)
 
 
 if __name__ == "__main__":

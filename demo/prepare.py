@@ -3,7 +3,9 @@
 Run before the defence so that the Streamlit app starts instantaneously offline and a
 self-contained HTML fallback animation exists in case live Python cannot be run::
 
-    uv run python -m demo.prepare --experiment main --split val
+    uv run python -m demo.prepare --experiment main
+
+The split defaults to ``test`` once the experiment's test set is unlocked, as in the app.
 """
 
 import argparse
@@ -12,16 +14,21 @@ from pathlib import Path
 import numpy as np
 
 from demo.core import (
+    BEST_ENSEMBLE,
     CONFIG_DIR,
     DATA_ROOT,
+    DEFAULT_MODELS,
     DEMO_ROOT,
+    ENSEMBLES_ROOT,
     RUNS_ROOT,
     SceneKey,
     cache_dir_for,
     compatible_runs,
     default_data_config,
     discover_runs,
+    ensemble_available,
     load_all_points,
+    load_ensemble_predictions,
     load_predictions,
     load_windows,
     one_run_per_model,
@@ -41,7 +48,9 @@ def export_plan_b_html(
     *,
     step_s: int = 2,
     seed: int = 1,
+    models: tuple[str, ...] = DEFAULT_MODELS,
     runs_root: Path = RUNS_ROOT,
+    ensembles_root: Path = ENSEMBLES_ROOT,
     data_root: Path = DATA_ROOT,
     demo_root: Path = DEMO_ROOT,
     config_dir: Path = CONFIG_DIR,
@@ -57,7 +66,9 @@ def export_plan_b_html(
         output_path: Destination ``.html`` path; defaults to ``data/demo/plan_b_<scene>.html``.
         step_s: Seconds between animation frames.
         seed: Preferred seed per model.
+        models: Models drawn (the app's default set: physics, MLP, best ensemble).
         runs_root: Root folder of runs.
+        ensembles_root: Root folder of the ensembles.
         data_root: Folder containing the TrajAir data.
         demo_root: Folder where demo caches and Plan B HTMLs are stored.
         config_dir: Configuration folder.
@@ -74,9 +85,17 @@ def export_plan_b_html(
     chosen = one_run_per_model(runs, seed=seed)
     predictions: dict[str, np.ndarray] = {}
     for mname, run in chosen.items():
+        if mname not in models:
+            continue
         pos, _ = load_predictions(run, split, windows, cache_dir, demo_root=demo_root)
         if pos is not None:
             predictions[mname] = pos
+    if BEST_ENSEMBLE in models and ensemble_available(
+        BEST_ENSEMBLE, experiment, split, ensembles_root
+    ):
+        pos, _ = load_ensemble_predictions(BEST_ENSEMBLE, split, windows, ensembles_root)
+        if pos is not None:
+            predictions[BEST_ENSEMBLE] = pos
 
     if scene_key is None:
         cat = scene_catalog(windows.meta, points).sort_values(
@@ -166,13 +185,19 @@ def main() -> int:
     """CLI entry point for demo pre-computation and Plan B export."""
     parser = argparse.ArgumentParser(description="Pre-compute TrajAir demo assets & Plan B HTML.")
     parser.add_argument("--experiment", default="main", help="Experiment name (default: main)")
-    parser.add_argument("--split", default="val", choices=["val", "test"], help="Split to prepare")
+    parser.add_argument(
+        "--split",
+        default=None,
+        choices=["val", "test"],
+        help="Split to prepare (default: test if unlocked, else val)",
+    )
     parser.add_argument("--no-html", action="store_true", help="Skip Plan B HTML export")
     args = parser.parse_args()
 
+    split = args.split or ("test" if test_unlocked(args.experiment) else "val")
     result = prepare_all(
         experiment=args.experiment,
-        split=args.split,
+        split=split,
         export_html=not args.no_html,
     )
     for key, val in result.items():
