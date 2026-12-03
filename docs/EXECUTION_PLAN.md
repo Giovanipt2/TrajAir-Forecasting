@@ -696,7 +696,7 @@ A variant **helps** a model when its mean validation ADE on the common windows i
 
 ## Phase 5: Demo (4–5 Dec, in parallel with Phase 4)
 
-### [ ] 5.1 Replay app (`demo/app.py`, Streamlit + Plotly)
+### [x] 5.1 Replay app (`demo/app.py`, Streamlit + Plotly)
 
 - **Data:**
   - the test predictions of `seed_1` for every model (`predictions/test.parquet`, regenerated with `evaluate` if missing);
@@ -709,13 +709,13 @@ A variant **helps** a model when its mean validation ADE on the common windows i
   4. a small panel with the ADE of the current window per model.
 - **Done when:** the app runs offline from `uv run streamlit run demo/app.py`.
 
-### [ ] 5.2 "What if" wind control
+### [x] 5.2 "What if" wind control
 
-Pick an aircraft and a moment; sliders for headwind and crosswind; run the chosen network's `best.pt` on CPU on that window with the modified wind and overlay the new prediction. It is the only live inference.
+Pick an aircraft and a moment; sliders for headwind and crosswind; run the chosen network's `best.pt` on CPU on that window with the modified wind and overlay the new prediction. It is the only live inference. *(Implemented in `demo/app.py` and `demo/core.py`; works with the `main` runs, which use the wind. The panel states the ablation result: the raw wind does not make predictions more accurate, report §7.7.)*
 
-### [ ] 5.3 Plan B
+### [~] 5.3 Plan B
 
-Export the scene animation as a standalone HTML (`fig.write_html`) and record a 60–90 s screen capture of the app.
+Export the scene animation as a standalone HTML (`fig.write_html`) and record a 60–90 s screen capture of the app. *(Standalone HTML export done: `uv run python -m demo.prepare` writes the test-split replay under `data/demo/`, also from an in-app button; the screen capture is left for the final rehearsal.)*
 
 ---
 
@@ -1060,4 +1060,11 @@ Append-only. Date · decision · why.
 - 2026-12-02 · Open items of the report:
   - §8 (demo) is written by the demo's author; we only checked it (two remarks sent to her);
   - the README that §1 refers to is written once the demo is merged.
-- _(next: demo integration, README, slides; Phases 5 and 7)_
+- 2026-12-03 · Demo integrated (branch `step-5.1-demo`, merged into `step-5-demo`) and reviewed against the report:
+  - the app opens on the test split once unlocked (as 5.1 planned), with three models (constant velocity, MLP, best ensemble) instead of all seven;
+  - the best ensemble is shown from its saved predictions (never recomputed);
+  - results and ablations are read from `results/*.csv` (the report's tables), replacing per-experiment ADE on each experiment's own windows, which contradicted the common-window comparison of §7.7;
+  - test key moments use the report's rule (`select_flights`), so they open the report's qualitative flights;
+  - a colour palette checked for colour-vision deficiency, with a marker or dash per model; readable metric cards in light and dark themes; week labels fixed (Sep 2020, Mar 2021, Jan 2021, Apr 2021); an unverified published nearest-neighbour row removed.
+  Why: the demo must show the same numbers and conclusions as the report.
+- _(next: README, slides; Phases 5 and 7)_
