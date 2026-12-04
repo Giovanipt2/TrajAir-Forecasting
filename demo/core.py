@@ -1,21 +1,20 @@
-"""Data access and computations of the demo app (EXECUTION_PLAN Phase 5).
+"""Data access and computations of the demo app.
 
 Nothing here imports Streamlit, so every function is testable and shared by ``app.py`` and
 ``prepare.py``. The demo only **reads** the project's outputs:
 
 - run folders (``runs/<experiment>/<model>/seed_<k>/``): metrics, history, meta, weights;
-- the ensembles' saved predictions (``runs/ensembles/<name>/``, step 2.6);
-- the generated result tables (``results/*.csv``, steps 3.1 and 3.5), so that the app shows
+- the ensembles' saved predictions (``runs/ensembles/<name>/``);
+- the generated result tables (``results/*.csv``), so that the app shows
   exactly the numbers of the report;
 - the window cache (``data/cache/<fingerprint>/``) and the scene files (``data/<week>/``).
 
-It never writes into a run folder (TEAM_PLAN: never edit another person's run folder).
+It never writes into a run folder.
 Predictions it has to compute itself are stored under ``data/demo/`` (git-ignored, like
 the rest of ``data/``), keyed by a stamp so that a retrained model is recomputed.
 """
 
 import json
-import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -53,7 +52,6 @@ RESULTS_DIR = REPO_ROOT / "results"
 ABLATIONS_FIGURE = REPO_ROOT / "report" / "figures" / "ablations" / "ablations.png"
 CONFIG_DIR = REPO_ROOT / "configs"
 EDA_FIGURES = REPO_ROOT / "report" / "figures" / "eda"
-EXECUTION_PLAN = REPO_ROOT / "docs" / "EXECUTION_PLAN.md"
 
 RUNWAY = np.asarray(RUNWAY_KM, dtype=float)
 """Runway segment ``[[x0, y0], [x1, y1]]`` in km (EDA-2)."""
@@ -105,7 +103,7 @@ MODELS: dict[str, ModelInfo] = {
         ModelInfo(BEST_ENSEMBLE, "Ensemble (NN + LightGBM)", "ensemble", "#f47230", "circle"),
     )
 }
-"""The seven models of the ladder in ladder order (PROJECT_PLAN §3.3), then the best ensemble.
+"""The seven models of the ladder in ladder order, then the best ensemble.
 
 Colours: the true future is blue (``#257de0``), the physics baseline a dotted grey reference,
 and the learned models take the hues of a categorical palette checked for colour-vision
@@ -318,7 +316,7 @@ def discover_runs(
 
 
 def test_unlocked(experiment: str, config_dir: Path = CONFIG_DIR) -> bool:
-    """Tell whether the experiment's test set is unlocked (§4.6, a human decision).
+    """Tell whether the experiment's test set is unlocked (a human decision).
 
     Args:
         experiment: Experiment name.
@@ -1421,42 +1419,6 @@ def airborne_points(points: pd.DataFrame, max_points: int = 400_000, seed: int =
 
 # --------------------------------------------------------------------------- project progress
 
-_PHASE = re.compile(r"^## Phase (\d+): (.+?)(?: \((.+)\))?\s*$")
-_STEP = re.compile(r"^### \[( |x|~)\] (\d+\.\d+) (.+?)\s*$")
-_STATUS = {"x": "done", "~": "in_progress", " ": "todo"}
-
-
-def plan_progress(path: Path = EXECUTION_PLAN) -> pd.DataFrame:
-    """Read the step check boxes of ``docs/EXECUTION_PLAN.md``.
-
-    Args:
-        path: The execution plan.
-
-    Returns:
-        One row per step: ``phase, phase_title, dates, step, title, status`` (``done``,
-        ``in_progress`` or ``todo``); empty if the file is missing.
-    """
-    if not Path(path).is_file():
-        return pd.DataFrame(columns=["phase", "phase_title", "dates", "step", "title", "status"])
-    rows, phase = [], None
-    for line in Path(path).read_text(encoding="utf-8").splitlines():
-        if match := _PHASE.match(line):
-            phase = (int(match.group(1)), match.group(2), match.group(3) or "")
-        elif (match := _STEP.match(line)) and phase is not None:
-            title = match.group(3).replace("`", "")
-            rows.append(
-                {
-                    "phase": phase[0],
-                    "phase_title": phase[1],
-                    "dates": phase[2],
-                    "step": match.group(2),
-                    "title": title,
-                    "status": _STATUS[match.group(1)],
-                }
-            )
-    return pd.DataFrame(rows)
-
-
 # --------------------------------------------------------------------------- generated results
 
 
@@ -1533,7 +1495,7 @@ def results_comparisons(
 
 
 def ablation_gains(results_dir: Path = RESULTS_DIR) -> pd.DataFrame:
-    """Validation gain of every ablation over its reference, on the common windows (§7.7).
+    """Validation gain of every ablation over its reference, on the common windows.
 
     Args:
         results_dir: Folder of the generated tables.

@@ -1,7 +1,7 @@
-r"""Confidence intervals by scene bootstrap (EXECUTION_PLAN step 3.5).
+r"""Confidence intervals by scene bootstrap.
 
 Each number of the tables comes with two uncertainties: the spread over the training seeds
-(steps 3.3–3.4) and a **95% interval over the evaluated flights**, computed here. It answers
+ (–3.4) and a **95% interval over the evaluated flights**, computed here. It answers
 "would this result hold with other flights of the same airport?".
 
 **Method.**
@@ -19,7 +19,7 @@ Each number of the tables comes with two uncertainties: the spread over the trai
 - **Comparisons are paired.** The per-window difference between two models is resampled,
   so the difficulty both share cancels out; a difference is "real" when its interval
   excludes 0. The pairs are fixed by rule (:func:`comparison_pairs`).
-- **Ablations** (Phase 4) are compared on validation, on the windows common to every
+- **Ablations** are compared on validation, on the windows common to every
   ablation cache (the windows valid for 60 s), against their reference: ``main`` for the
   networks, ``abl_ref`` (main configuration refitted) for LightGBM. The gains alone and
   with traffic are given too (means only).
@@ -59,7 +59,7 @@ from trajair_forecasting.registry.run import DEFAULT_RUNS_ROOT
 from trajair_forecasting.utils.io import atomic_write_text
 
 N_RESAMPLES = 1000
-"""Bootstrap resamples (EXECUTION_PLAN 3.5)."""
+"""Bootstrap resamples."""
 
 BOOTSTRAP_SEED = 0
 """Seed of the resampling draws."""
@@ -68,19 +68,19 @@ SPLITS: tuple[str, ...] = ("val", "test")
 """Splits with intervals."""
 
 BEST_ENSEMBLE = "ens_dl_lgbm_s123"
-"""The ensemble of the main runs with the best validation ADE (step 2.6)."""
+"""The ensemble of the main runs with the best validation ADE."""
 
 NOWIND_ENSEMBLE = "ens_nowind_dl_lgbm_s123"
 """The same composition with the runs of ``abl_wind``."""
 
 WIND_FREE_EXPERIMENT = "abl_wind"
-"""The only ablation evaluated on the test (Appendix D, 1 Dec)."""
+"""The only ablation evaluated on the test (decided on 1 Dec)."""
 
 ABLATION_REFERENCES: dict[str, tuple[str, str]] = {"lightgbm": ("abl_ref", "lightgbm")}
 """Reference run of an ablation, per model, when it is not ``main/<model>``."""
 
 THRESHOLD_KM = 0.005
-"""Decision threshold of the ablation screening (Appendix D, 30 Nov), drawn for reference."""
+"""Decision threshold of the ablation screening (fixed on 30 Nov), drawn for reference."""
 
 
 @dataclass(frozen=True)
@@ -442,7 +442,7 @@ def _signed_interval(mean: float, low: float, high: float) -> str:
 
 
 def _tabular(columns: str, header: str, rows: list[str], experiment: str = "main") -> str:
-    """Assemble a booktabs ``tabular`` (same conventions as step 3.3)."""
+    """Assemble a booktabs ``tabular`` (same conventions as ``trajair aggregate``)."""
     lines = [
         HEADER.format(experiment=experiment)
         .replace("trajair aggregate", "trajair intervals")

@@ -1,4 +1,4 @@
-"""Report figures of the main comparison (EXECUTION_PLAN step 3.4).
+"""Report figures of the main comparison.
 
 Every figure answers one question of the report and is written under
 ``report/figures/<group>/``; nothing else is produced. The numbers come from the run and
@@ -18,13 +18,13 @@ per flight)
 ``ensembles/decomposition.png``           why does an ensemble help, and when does a member
                                           hurt? (members' error − diversity)
 ``results/comparisons.png``               is a difference real? (paired differences with their
-                                          95% scene intervals, step 3.5)
+                                          95% scene intervals)
 ``ablations/ablations.png``               which ablation helps which model? (validation gain
-                                          with its 95% interval, step 3.5)
+                                          with its 95% interval)
 ========================================  ===================================================
 
-The horizontal / vertical error split and the per-week results are tables (step 3.3), not
-figures (EXECUTION_PLAN Appendix D, 2 Dec). The last two figures are drawn from the CSV files
+The horizontal / vertical error split and the per-week results are tables, not
+figures. The last two figures are drawn from the CSV files
 of ``trajair intervals`` and are skipped when those files do not exist yet. Every figure stays
 readable in black and white: each model has its own marker and line style as well as its
 colour.
@@ -117,7 +117,7 @@ ABLATION_ROWS: tuple[str, ...] = (
     "rich, main hyperparameters",
     "rich, re-tuned",
 )
-"""Rows of the ablation figure, in the order of the staged design (Phase 4)."""
+"""Rows of the ablation figure, in the order of the staged design."""
 
 
 def ablation_label(experiment: str) -> str:
@@ -524,7 +524,7 @@ def make_figures(
         ensembles_root: Root folder of the ensembles.
         cache_root: Root of the caches (test windows of the qualitative flights).
         figures_dir: Root of the report figures.
-        results_dir: Folder of the CSV files of ``trajair intervals`` (step 3.5).
+        results_dir: Folder of the CSV files of ``trajair intervals``.
 
     Returns:
         The written files.
@@ -718,7 +718,7 @@ def plot_comparisons(comparisons: pd.DataFrame) -> plt.Figure:
     """Paired ADE differences (A − B) with their 95% scene intervals, validation and test.
 
     Args:
-        comparisons: ``results/main_comparisons.csv`` (step 3.5).
+        comparisons: ``results/main_comparisons.csv``.
 
     Returns:
         The figure.
@@ -758,7 +758,7 @@ def plot_ablations(gains: pd.DataFrame) -> plt.Figure:
     """Validation gain of each ablation over its reference, per model, with its 95% interval.
 
     Args:
-        gains: ``results/ablations.csv`` (step 3.5).
+        gains: ``results/ablations.csv``.
 
     Returns:
         The figure.

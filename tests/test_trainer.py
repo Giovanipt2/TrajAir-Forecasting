@@ -1,4 +1,4 @@
-"""Tests of the network trainer (EXECUTION_PLAN step 2.1).
+"""Tests of the network trainer.
 
 A tiny MLP (``TinyNet``) is registered as model ``tiny_net`` for the duration of each test
 and trained through the real command line on the synthetic week of ``tests/synthetic.py``.
@@ -138,7 +138,7 @@ def train_cli() -> int:
 def test_smoke_training_completes_a_full_run(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A tiny network trains, writes every §4.4 file, and learns (validation ADE decreases)."""
+    """A tiny network trains, writes every run file, and learns (validation ADE decreases)."""
     root = make_workdir(tmp_path / "w", monkeypatch)
 
     assert train_cli() == 0

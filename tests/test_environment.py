@@ -1,4 +1,4 @@
-"""Smoke tests for the project environment (EXECUTION_PLAN step 0.1).
+"""Smoke tests for the project environment.
 
 These tests only check that the package and every runtime dependency can be
 imported, so a broken installation fails fast on any machine (for example a

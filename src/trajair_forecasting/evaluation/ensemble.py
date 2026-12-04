@@ -1,4 +1,4 @@
-"""Ensembles of already-trained runs (EXECUTION_PLAN step 2.6, PROJECT_PLAN §4.2).
+"""Ensembles of already-trained runs.
 
 An ensemble averages the predicted positions of completed runs; nothing is trained or fitted:
 
@@ -11,7 +11,7 @@ An ensemble averages the predicted positions of completed runs; nothing is train
   a single model's, and the members are fixed before looking at any ensemble result.
 
 The ensemble folder ``runs/ensembles/<name>/`` mirrors a run folder: ``meta.json`` (members,
-weights, summed cost), ``eval/<split>/metrics.json`` (the run schema of §4.4 plus an
+weights, summed cost), ``eval/<split>/metrics.json`` (the run schema plus an
 ``ambiguity`` block) and ``predictions/<split>.parquet`` (git-ignored). It is derived data:
 building it again from the same members gives the same files, while a different member list
 under an existing name is refused (a new composition needs a new name).
@@ -275,7 +275,7 @@ def build_ensemble(
 ) -> dict[str, Any]:
     """Build an ensemble on a split from its members' saved predictions.
 
-    The caller enforces the test lock (§4.6): members can only have test predictions once
+    The caller enforces the test lock: members can only have test predictions once
     their experiment is unlocked.
 
     Args:

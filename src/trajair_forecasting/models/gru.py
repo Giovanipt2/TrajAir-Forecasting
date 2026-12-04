@@ -1,4 +1,4 @@
-"""GRU encoder with an MLP head (EXECUTION_PLAN step 2.2, PROJECT_PLAN §3.3).
+"""GRU encoder with an MLP head.
 
 Each second of the window is projected to ``hidden_size`` and read in order by a
 multi-layer GRU, which keeps a running memory; its last hidden state (the summary of the

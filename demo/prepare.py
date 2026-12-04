@@ -1,4 +1,4 @@
-"""Pre-compute demo predictions and export Plan B standalone HTML animations (Phase 5.3).
+"""Pre-compute demo predictions and export Plan B standalone HTML animations.
 
 Run before the defence so that the Streamlit app starts instantaneously offline and a
 self-contained HTML fallback animation exists in case live Python cannot be run::
@@ -55,7 +55,7 @@ def export_plan_b_html(
     demo_root: Path = DEMO_ROOT,
     config_dir: Path = CONFIG_DIR,
 ) -> Path:
-    """Export a self-contained animated HTML replay for one scene (Plan B, Phase 5.3).
+    """Export a self-contained animated HTML replay for one scene (Plan B).
 
     Args:
         experiment: Experiment name.

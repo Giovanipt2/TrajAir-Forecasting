@@ -1,4 +1,4 @@
-"""Tests of the scene loader and contiguous segments (EXECUTION_PLAN step 1.1).
+"""Tests of the scene loader and contiguous segments.
 
 Synthetic scene files mimic the real format (space-separated, no header, CRLF line ends).
 The last tests use the real data folder and are skipped on machines without it.
@@ -180,7 +180,7 @@ def test_missing_split_folder_raises(tmp_path: Path) -> None:
 
 @requires_data
 def test_real_training_folders_match_the_plan_counts() -> None:
-    """Scenes 233 / 155 / 115 / 141 and segments 752 / 363 / 289 / 374 (EXECUTION_PLAN 1.1)."""
+    """Scenes 233 / 155 / 115 / 141 and segments 752 / 363 / 289 / 374."""
     summary = count_summary(load_points(REPO_DATA_ROOT, splits=["train"]))
 
     train = summary.xs("train", level="split")

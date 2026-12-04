@@ -1,4 +1,4 @@
-"""Download and integrity check of the TrajAir weeks (EXECUTION_PLAN step 0.2).
+"""Download and integrity check of the TrajAir weeks.
 
 The four weeks used by the project (``7days1`` to ``7days4``) are fetched from the
 KiltHub (figshare) article of the TrajAir dataset and unzipped into the data root,

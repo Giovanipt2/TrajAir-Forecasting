@@ -1,19 +1,19 @@
-"""The run registry: one folder per run, written only through :class:`RunRecord` (step 0.5).
+"""The run registry: one folder per run, written only through :class:`RunRecord`.
 
 Every training path (physics, classical and networks) records its run in
-``runs/<experiment>/<model>/seed_<k>/`` with the layout of EXECUTION_PLAN §4.4::
+``runs/<experiment>/<model>/seed_<k>/`` with this layout::
 
     config.yaml                  full resolved RunConfig
     meta.json                    identity, environment, data, model card, training, profile, test
     history.csv                  one row per epoch (networks) / one row (classical)
-    checkpoints/best.pt          networks only (written by the checkpointer, step 0.6)
+    checkpoints/best.pt          networks only (written by the checkpointer)
     checkpoints/last.pt          networks only, not in git
     eval/<split>/metrics.json
     predictions/<split>.parquet  not in git
     figures/<name>.png
     train.log
 
-Every file is written atomically (§4.5). Creating a :class:`RunRecord` starts a new run;
+Every file is written atomically. Creating a :class:`RunRecord` starts a new run;
 :func:`load_run` opens an existing one (to resume it, evaluate it or read it) without
 changing anything.
 """
@@ -88,14 +88,14 @@ META_FIELDS: tuple[str, ...] = (
     "best_val_ade",
     "stopped_by",
     "train_time_s",
-    # profile (block added by `trajair profile`, step 3.2)
+    # profile (block added by `trajair profile`)
     "profile",
     # test
     "test_evaluated_at",
-    # tuning (light runs of Optuna trials, step 2.3)
+    # tuning (light runs of Optuna trials)
     "trial_number",
 )
-"""Every key of ``meta.json`` (§4.4); unknown keys are refused by :meth:`RunRecord.update_meta`."""
+"""Every key of ``meta.json``; unknown keys are refused by :meth:`RunRecord.update_meta`."""
 
 
 def run_dir_for(
@@ -291,7 +291,7 @@ class RunRecord:
     def log_epoch(self, **metrics: Any) -> None:
         """Append one row to ``history.csv``.
 
-        The first row fixes the columns (for networks, the §4.4 list: ``epoch, lr,
+        The first row fixes the columns (for networks, the list ``epoch, lr,
         train_loss, val_loss, ...``); later rows must have the same columns.
 
         Args:
@@ -356,11 +356,11 @@ class RunRecord:
     def write_metrics(self, split: str, metrics: dict[str, Any]) -> Path:
         """Write ``eval/<split>/metrics.json``; a test evaluation also stamps ``meta.json``.
 
-        The test lock (§4.6) is enforced by the evaluation command before calling this.
+        The test lock is enforced by the evaluation command before calling this.
 
         Args:
             split: ``"val"`` or ``"test"``.
-            metrics: Metrics with the §4.4 schema.
+            metrics: Metrics with the ``metrics.json`` schema.
 
         Returns:
             Path of the written file.

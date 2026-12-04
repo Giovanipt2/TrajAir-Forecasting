@@ -1,4 +1,4 @@
-"""Typed run configuration built from three YAML layers (EXECUTION_PLAN §4.2, step 0.3).
+"""Typed run configuration built from three YAML layers.
 
 A run is configured by merging, in this order (later wins):
 
@@ -236,7 +236,7 @@ class ExperimentConfig:
         name: Experiment name, equal to the YAML file name (for example ``"main"``).
         models: Models of the experiment; each needs ``configs/models/<model>.yaml``.
         seeds: Seeds for the networks (deterministic models only run the first seed).
-        test_unlocked: Whether test evaluation is allowed (a human decision, §4.6).
+        test_unlocked: Whether test evaluation is allowed (a human decision).
         overrides: Replacements of ``data``, ``model`` or ``train`` keys for this experiment.
     """
 

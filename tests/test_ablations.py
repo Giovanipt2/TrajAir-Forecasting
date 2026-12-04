@@ -1,4 +1,4 @@
-"""Tests of the Phase 4 (ablation) building blocks.
+"""Tests of the ablation building blocks.
 
 Covers the noise augmentation, the noise settings in the config, the neighbour features of
 the classical models, the experiment-aware Optuna tuning and the common-window metrics.

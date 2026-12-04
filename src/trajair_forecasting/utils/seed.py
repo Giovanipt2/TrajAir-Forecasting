@@ -1,4 +1,4 @@
-"""Seeding, capture and restore of every random number generator (EXECUTION_PLAN §4.5, §4.8).
+"""Seeding, capture and restore of every random number generator.
 
 :func:`set_seed` seeds Python's ``random``, NumPy's global generator and torch.
 :func:`capture_rng_state` and :func:`restore_rng_state` save and restore all of them in
@@ -18,7 +18,7 @@ def set_seed(seed: int) -> None:
     """Seed Python's ``random``, NumPy's global generator and torch on every device.
 
     ``torch.manual_seed`` seeds the CPU generator and the CUDA and MPS generators. Small
-    numerical differences between devices remain expected (§4.8): seeds measure training
+    numerical differences between devices remain expected: seeds measure training
     variance on one device, not bit-exact reproducibility across machines.
 
     Args:

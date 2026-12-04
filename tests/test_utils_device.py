@@ -1,4 +1,4 @@
-"""Tests of device selection, seeding and the MPS fallback setting (EXECUTION_PLAN step 0.4)."""
+"""Tests of device selection, seeding and the MPS fallback setting."""
 
 import os
 import random
@@ -82,6 +82,6 @@ def test_set_seed_makes_every_generator_reproducible() -> None:
 
 
 def test_package_enables_the_mps_fallback() -> None:
-    """Importing the package sets PYTORCH_ENABLE_MPS_FALLBACK (EXECUTION_PLAN §4.8)."""
+    """Importing the package sets PYTORCH_ENABLE_MPS_FALLBACK."""
     assert trajair_forecasting is not None
     assert "PYTORCH_ENABLE_MPS_FALLBACK" in os.environ

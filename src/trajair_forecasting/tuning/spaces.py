@@ -1,4 +1,4 @@
-"""Search spaces of the models (EXECUTION_PLAN Appendix A).
+"""Search spaces of the models.
 
 Grid models list every value of each hyperparameter; the grid is their Cartesian product.
 To add a grid model, add **one entry** to :data:`GRIDS`. Optuna spaces (LightGBM and the
@@ -6,7 +6,7 @@ networks) are defined in :data:`OPTUNA_SPACES` and sampled per trial via
 :func:`sample_optuna_params`.
 
 :data:`OPTUNA_SPACES_WIDE` holds the larger network spaces of the ablation re-tuning
-(Phase 4, stage 3: longer histories and more input features may need bigger models); the
+ (stage 3: longer histories and more input features may need bigger models); the
 main study always uses the default spaces.
 """
 
@@ -46,7 +46,7 @@ def _sample_network_train_params(trial: optuna.Trial) -> dict[str, Any]:
 
 
 def _sample_lightgbm(trial: optuna.Trial) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Sample LightGBM hyperparameters (EXECUTION_PLAN Appendix A)."""
+    """Sample LightGBM hyperparameters."""
     params = {
         "num_leaves": trial.suggest_int("num_leaves", 15, 255),
         "learning_rate": trial.suggest_float("learning_rate", 0.01, 0.2, log=True),
@@ -58,7 +58,7 @@ def _sample_lightgbm(trial: optuna.Trial) -> tuple[dict[str, Any], dict[str, Any
 
 
 def _sample_mlp(trial: optuna.Trial) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Sample MLP architecture and training hyperparameters (EXECUTION_PLAN Appendix A)."""
+    """Sample MLP architecture and training hyperparameters."""
     params = {
         "num_layers": trial.suggest_categorical("num_layers", [1, 2, 3]),
         "hidden_size": trial.suggest_categorical("hidden_size", [128, 256, 512]),
@@ -68,7 +68,7 @@ def _sample_mlp(trial: optuna.Trial) -> tuple[dict[str, Any], dict[str, Any]]:
 
 
 def _sample_gru(trial: optuna.Trial) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Sample GRU architecture and training hyperparameters (EXECUTION_PLAN Appendix A)."""
+    """Sample GRU architecture and training hyperparameters."""
     params = {
         "num_layers": trial.suggest_categorical("num_layers", [1, 2, 3]),
         "hidden_size": trial.suggest_categorical("hidden_size", [32, 64, 128, 256]),
@@ -78,7 +78,7 @@ def _sample_gru(trial: optuna.Trial) -> tuple[dict[str, Any], dict[str, Any]]:
 
 
 def _sample_transformer(trial: optuna.Trial) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Sample Transformer architecture and training hyperparameters (Appendix A)."""
+    """Sample Transformer architecture and training hyperparameters."""
     d_model = trial.suggest_categorical("d_model", [32, 64, 128])
     valid_heads = [h for h in (2, 4, 8) if d_model % h == 0]
     params = {
@@ -92,7 +92,7 @@ def _sample_transformer(trial: optuna.Trial) -> tuple[dict[str, Any], dict[str, 
 
 
 def _sample_mlp_wide(trial: optuna.Trial) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Sample a larger MLP (ablation re-tuning, Appendix A "wide")."""
+    """Sample a larger MLP (ablation re-tuning, "wide" space)."""
     params = {
         "num_layers": trial.suggest_categorical("num_layers", [2, 3, 4]),
         "hidden_size": trial.suggest_categorical("hidden_size", [256, 512, 1024]),
@@ -102,7 +102,7 @@ def _sample_mlp_wide(trial: optuna.Trial) -> tuple[dict[str, Any], dict[str, Any
 
 
 def _sample_gru_wide(trial: optuna.Trial) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Sample a larger GRU (ablation re-tuning, Appendix A "wide")."""
+    """Sample a larger GRU (ablation re-tuning, "wide" space)."""
     params = {
         "num_layers": trial.suggest_categorical("num_layers", [1, 2, 3]),
         "hidden_size": trial.suggest_categorical("hidden_size", [128, 256, 512]),
@@ -112,7 +112,7 @@ def _sample_gru_wide(trial: optuna.Trial) -> tuple[dict[str, Any], dict[str, Any
 
 
 def _sample_transformer_wide(trial: optuna.Trial) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Sample a larger Transformer (ablation re-tuning, Appendix A "wide")."""
+    """Sample a larger Transformer (ablation re-tuning, "wide" space)."""
     params = {
         "d_model": trial.suggest_categorical("d_model", [64, 128, 256]),
         "num_heads": trial.suggest_categorical("num_heads", [4, 8]),

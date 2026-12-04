@@ -1,4 +1,4 @@
-"""Window builder (EXECUTION_PLAN step 1.3, §4.1).
+"""Window builder.
 
 A window is one aircraft at its last observed second ``t``, always inside one contiguous
 segment. With ``obs_len`` input steps it uses the positions ``t - obs_len … t`` (the first

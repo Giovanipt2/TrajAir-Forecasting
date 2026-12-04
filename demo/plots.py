@@ -1,4 +1,4 @@
-"""Interactive 2D and 3D Plotly figures for the TrajAir demo app (EXECUTION_PLAN Phase 5).
+"""Interactive 2D and 3D Plotly figures for the TrajAir demo app.
 
 Nothing here imports Streamlit, so every figure builder is pure, fast to test and
 reusable in both ``demo/app.py`` and the standalone Plan B HTML export (``demo/prepare.py``).
@@ -23,7 +23,7 @@ from demo.core import (
 from trajair_forecasting.data.windows import WindowSet
 
 AIRSPACE_RADIUS_KM = 5.0
-"""TrajAir recording cylinder radius around the airport (PROJECT_PLAN §2)."""
+"""TrajAir recording cylinder radius around the airport."""
 
 RUNWAY_LENGTH_KM = float(np.linalg.norm(RUNWAY[1] - RUNWAY[0]))
 """Length of KBTP Runway 08/26 in km (1.46 km)."""

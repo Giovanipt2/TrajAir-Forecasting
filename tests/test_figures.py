@@ -1,4 +1,4 @@
-"""Tests of the report figures (EXECUTION_PLAN step 3.4)."""
+"""Tests of the report figures."""
 
 import json
 import shutil

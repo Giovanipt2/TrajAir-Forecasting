@@ -1,4 +1,4 @@
-"""Tests of the scene-bootstrap intervals (EXECUTION_PLAN step 3.5)."""
+"""Tests of the scene-bootstrap intervals."""
 
 import json
 import shutil

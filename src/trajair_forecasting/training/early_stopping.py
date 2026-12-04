@@ -1,4 +1,4 @@
-"""Early stopping on a validation metric (EXECUTION_PLAN §1 and step 0.6).
+"""Early stopping on a validation metric.
 
 Training stops when the monitored metric (validation ADE, in km) has not improved for
 ``patience`` consecutive epochs. The state is saved in ``last.pt`` so that a resumed run

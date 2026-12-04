@@ -1,16 +1,16 @@
-"""Evaluation path: predictions and ``metrics.json`` of a run (EXECUTION_PLAN 1.4, §4.4).
+"""Evaluation path: predictions and ``metrics.json`` of a run.
 
 Every model is evaluated the same way: predict the offsets of a split's windows, turn them
 into absolute positions (``p_last + offsets``), write ``predictions/<split>.parquet`` and
 compute ``eval/<split>/metrics.json`` with the functions of
 :mod:`trajair_forecasting.evaluation.metrics`. The test split is never evaluated here
-unless the command line has checked the experiment's test lock (§4.6).
+unless the command line has checked the experiment's test lock.
 
-A classical run whose ``model.joblib`` is missing (the file is git-ignored, §4.7, so runs
+A classical run whose ``model.joblib`` is missing (the file is git-ignored, so runs
 trained on another machine arrive without it) is **refitted** on its training windows with
-its own configuration before being evaluated (EXECUTION_PLAN 3.1, brought forward by step
-2.6). Classical fits are deterministic; the refit must reproduce the validation ADE recorded
-in the run's ``meta.json``, otherwise nothing is saved and the evaluation fails.
+its own configuration before being evaluated. Classical fits are deterministic; the refit
+must reproduce the validation ADE recorded in the run's ``meta.json``, otherwise nothing is
+saved and the evaluation fails.
 """
 
 from pathlib import Path
@@ -53,7 +53,7 @@ def positions_table(ids: np.ndarray, positions: np.ndarray) -> pd.DataFrame:
 def compute_metrics(
     predicted: np.ndarray, windows: WindowSet, split: str, checkpoint: str
 ) -> dict[str, Any]:
-    """Compute the content of ``metrics.json`` (schema of EXECUTION_PLAN §4.4).
+    """Compute the content of ``metrics.json`` (schema in :mod:`trajair_forecasting.registry.run`).
 
     Args:
         predicted: Predicted absolute positions ``(N, T, 3)``, aligned with ``windows``.

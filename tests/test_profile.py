@@ -1,4 +1,4 @@
-"""Tests of the inference-cost profiling (EXECUTION_PLAN step 3.2)."""
+"""Tests of the inference-cost profiling."""
 
 import json
 from pathlib import Path

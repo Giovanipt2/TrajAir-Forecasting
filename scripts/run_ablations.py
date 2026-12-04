@@ -1,10 +1,10 @@
-"""Staged ablation driver, meant to run unattended overnight (EXECUTION_PLAN Phase 4).
+"""Staged ablation driver, meant to run unattended overnight.
 
 Every training goes through the project CLI (``trajair prepare-data / train / tune``) in a
 subprocess, so runs are created, skipped or resumed by the checkpointer exactly as by hand.
 Re-running this script after an interruption continues where it stopped.
 
-Stages (rules fixed before running, Appendix D):
+Stages (rules fixed before running):
 
 0. build the caches of the screening experiments and the set of **common validation
    windows** (ids present in every cache: in practice, the windows valid for 60 s);

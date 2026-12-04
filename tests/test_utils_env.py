@@ -1,4 +1,4 @@
-"""Tests of the git and machine information recorded in ``meta.json`` (EXECUTION_PLAN step 0.4)."""
+"""Tests of the git and machine information recorded in ``meta.json``."""
 
 import platform
 import shutil

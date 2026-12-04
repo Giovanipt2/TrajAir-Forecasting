@@ -1,4 +1,4 @@
-"""Environment information recorded in each run's ``meta.json`` (EXECUTION_PLAN §4.4).
+"""Environment information recorded in each run's ``meta.json``.
 
 :func:`git_info` gives the code version (``git_commit``, ``git_dirty``) and
 :func:`machine_info` the hardware and library versions (``machine``, ``device``,

@@ -1,4 +1,4 @@
-"""Tests of the ensembles of trained runs (EXECUTION_PLAN step 2.6)."""
+"""Tests of the ensembles of trained runs."""
 
 import json
 import shutil

@@ -1,4 +1,4 @@
-"""Tests of the checkpointer and the start / skip / resume / conflict logic (EXECUTION_PLAN 0.6).
+"""Tests of the checkpointer and the start / skip / resume / conflict logic.
 
 The resume-equivalence tests train a tiny network on CPU with a minimal loop that follows
 the end-of-epoch order of :mod:`trajair_forecasting.registry.checkpoint` (early stopping,
@@ -301,7 +301,7 @@ def test_state_different_config_is_a_conflict(tmp_path: Path, finished: bool) ->
 
 
 def test_last_checkpoint_round_trip_in_safe_mode(tmp_path: Path) -> None:
-    """last.pt holds every §4.5 item and loads with weights_only=True."""
+    """last.pt holds every item needed to resume and loads with weights_only=True."""
     model = tiny_model()
     optimizer = torch.optim.AdamW(model.parameters())
     scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer)

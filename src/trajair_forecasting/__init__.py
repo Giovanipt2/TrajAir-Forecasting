@@ -7,8 +7,8 @@ MLP, GRU encoder, Transformer encoder), training, evaluation, profiling and figu
 The ``trajair`` command-line tool is defined in :mod:`trajair_forecasting.cli`.
 
 Importing the package sets ``PYTORCH_ENABLE_MPS_FALLBACK=1`` (unless already set), so an
-operation unsupported on Apple's MPS backend falls back to the CPU instead of crashing
-(EXECUTION_PLAN §4.8). PyTorch reads this variable when it is imported, so it is set
+operation unsupported on Apple's MPS backend falls back to the CPU instead of crashing.
+PyTorch reads this variable when it is imported, so it is set
 here, before any module of the package imports ``torch``.
 """
 

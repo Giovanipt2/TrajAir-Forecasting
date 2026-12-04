@@ -1,4 +1,4 @@
-"""Tests of the aggregation into CSV results and LaTeX tables (EXECUTION_PLAN step 3.3)."""
+"""Tests of the aggregation into CSV results and LaTeX tables."""
 
 import json
 import re

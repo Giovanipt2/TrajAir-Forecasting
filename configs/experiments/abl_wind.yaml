@@ -1,5 +1,5 @@
-# Ablation (Phase 4, stage 1): no wind features (8 -> 6 per step).
-# Run by scripts/run_ablations.py. Test unlocked on 2026-12-01 (Appendix D): the only
+# Ablation (stage 1): no wind features (8 -> 6 per step).
+# Run by scripts/run_ablations.py. Test unlocked on 2026-12-01: the only
 # robust ablation finding; the other ablations stay validation-only.
 name: abl_wind
 models: [lightgbm, mlp, gru, transformer]

@@ -1,6 +1,6 @@
-# Data protocol shared by every model (EXECUTION_PLAN §4.2; PROJECT_PLAN §2-3).
-# Changing anything here changes the data protocol: update docs/EDA_FINDINGS.md and the
-# decision record (EXECUTION_PLAN Appendix D) in the same change.
+# Data protocol shared by every model.
+# Changing anything here changes the data protocol: update docs/EDA_FINDINGS.md in the
+# same change.
 weeks: [7days1, 7days2, 7days3, 7days4]
 obs_len: 11                 # observed input steps (seconds t-10 ... t)
 pred_horizon: 120           # seconds ahead of the last target point

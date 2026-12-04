@@ -1,4 +1,4 @@
-"""Tests of the data download and integrity check (EXECUTION_PLAN step 0.2).
+"""Tests of the data download and integrity check.
 
 Everything runs offline on tiny fake folders and archives: the network download
 is replaced by a function that writes a locally built zip file.

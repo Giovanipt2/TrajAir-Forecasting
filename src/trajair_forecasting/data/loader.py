@@ -1,4 +1,4 @@
-"""Scene loader and contiguous segments (EXECUTION_PLAN step 1.1).
+"""Scene loader and contiguous segments.
 
 Each processed scene file (``<week>/processed_data/<split>/<scene>.txt``) is a
 space-separated text file without header, one line per aircraft and second::
@@ -15,7 +15,7 @@ Three words are kept apart:
   aircraft_id)``;
 - **segment**: a run of consecutive frames of a track. An aircraft can disappear and
   reappear inside a scene, so a track can have several segments; ``segment_id`` numbers
-  them 0, 1, 2, ... in time order. A window (step 1.3) must stay inside one segment, so
+  them 0, 1, 2, ... in time order. A window must stay inside one segment, so
   that every observed displacement is a real one-second measurement.
 
 The counts the plans call "tracks" (752 / 363 / 289 / 374 in the four training folders)

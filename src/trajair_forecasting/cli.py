@@ -1,11 +1,11 @@
-"""Command-line entry point of the ``trajair`` tool (EXECUTION_PLAN §4.3, step 0.8).
+"""Command-line entry point of the ``trajair`` tool.
 
 Every subcommand of the project is declared here. Implemented so far:
 
-- ``download-data`` (step 0.2);
-- ``prepare-data`` (step 1.3): windows, validation split, scalers and cache;
+- ``download-data``;
+- ``prepare-data``: windows, validation split, scalers and cache;
 - ``train`` for physics and classical models, ``evaluate --split val`` and ``tune`` for grid
-  models (step 1.4); ``train`` for networks, with automatic resume (step 2.1);
+  models; ``train`` for networks, with automatic resume;
 - ``train --dry-run``: prints, for each selected run, what the checkpointer would do
   (start, skip, resume or conflict) without training anything;
 - ``tune --dry-run``: prints the search that would run (grid size, or the Optuna study
@@ -13,17 +13,17 @@ Every subcommand of the project is declared here. Implemented so far:
 - ``tune --experiment <ablation>``: tunes on an ablation's data without touching the main
   study or the model YAML files (see ``tuning.optuna_search``), with ``--space wide`` and
   ``--timeout-min`` for the re-tuning;
-- the test lock of ``evaluate --split test`` (§4.6): refused unless the experiment has
+- the test lock of ``evaluate --split test``: refused unless the experiment has
   ``test_unlocked: true``; ``evaluate`` refits a classical run whose ``model.joblib`` is
   missing (it must reproduce the recorded validation ADE);
-- ``intervals`` (step 3.5): scene-bootstrap intervals, paired comparisons and ablation
+- ``intervals``: scene-bootstrap intervals, paired comparisons and ablation
   gains, from the saved predictions;
-- ``figures`` (step 3.4): the report figures of ``report/figures/{results,training,
+- ``figures``: the report figures of ``report/figures/{results,training,
   qualitative,ensembles}/``;
-- ``aggregate`` (step 3.3): ``results/<experiment>_runs.csv`` / ``_summary.csv`` and the
+- ``aggregate``: ``results/<experiment>_runs.csv`` / ``_summary.csv`` and the
   LaTeX tables of ``report/tables/``, from the run and ensemble folders;
-- ``profile`` (step 3.2): latency and FLOPs of completed runs, written to ``meta.json``;
-- ``ensemble`` (step 2.6): builds the ensembles of ``configs/ensembles.yaml`` from their
+- ``profile``: latency and FLOPs of completed runs, written to ``meta.json``;
+- ``ensemble``: builds the ensembles of ``configs/ensembles.yaml`` from their
   members' saved predictions (nothing is trained), with ``--dry-run`` and the same test lock
   as the members' experiment.
 
@@ -127,7 +127,7 @@ def build_parser() -> argparse.ArgumentParser:
     """Build the argument parser of the ``trajair`` command.
 
     Returns:
-        A parser with one sub-parser per subcommand of §4.3; each sub-parser stores its
+        A parser with one sub-parser per subcommand; each sub-parser stores its
         handler function in the ``handler`` attribute of the parsed namespace.
     """
     parser = argparse.ArgumentParser(
@@ -152,7 +152,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="build the window cache from configs/data.yaml",
         description=(
             "Build windows, validation split, scalers and the cache data/cache/<fingerprint>/ "
-            "(step 1.3). An existing cache with the same fingerprint is reused."
+            ". An existing cache with the same fingerprint is reused."
         ),
     )
     prepare.add_argument(
@@ -167,8 +167,7 @@ def build_parser() -> argparse.ArgumentParser:
         "tune",
         parents=[common],
         help="search hyperparameters of one model on validation",
-        description="Grid search or Optuna study of one model; writes configs/models/<model>.yaml"
-        " (steps 1.5 and 2.3).",
+        description="Grid search or Optuna study of one model; writes configs/models/<model>.yaml.",
     )
     tune.add_argument("--model", required=True, help="model name (configs/models/<name>.yaml)")
     tune.add_argument("--trials", type=int, default=20, help="number of Optuna trials (default 20)")
@@ -176,7 +175,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--space",
         choices=sorted(SPACES),
         default="default",
-        help="Optuna search space: default (Appendix A) or wide (larger networks, ablations)",
+        help="Optuna search space: default or wide (larger networks, ablations)",
     )
     tune.add_argument(
         "--timeout-min",
@@ -195,7 +194,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="train the selected runs of an experiment (start / skip / resume automatically)",
         description=(
             "Train the selected models and seeds of an experiment. Each run starts, is "
-            "skipped, resumes or stops on a configuration conflict automatically (§4.5)."
+            "skipped, resumes or stops on a configuration conflict automatically."
         ),
     )
     _experiment_option(train)
@@ -210,7 +209,7 @@ def build_parser() -> argparse.ArgumentParser:
         parents=[common],
         help="compute predictions and metrics from the best checkpoints",
         description=(
-            "Compute predictions and metrics of an experiment's runs from best.pt (step 1.4). "
+            "Compute predictions and metrics of an experiment's runs from best.pt. "
             "The test split is refused unless the experiment has test_unlocked: true."
         ),
     )
@@ -224,7 +223,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="average the predictions of trained runs (configs/ensembles.yaml)",
         description=(
             "Build the ensembles of configs/ensembles.yaml from their members' saved "
-            "predictions (step 2.6); nothing is trained or fitted. Members must have been "
+            "predictions; nothing is trained or fitted. Members must have been "
             "evaluated on the split first. The test split is refused unless the members' "
             "experiment has test_unlocked: true."
         ),
@@ -244,7 +243,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="measure latency and FLOPs (reference M5 only)",
         description=(
             "Measure the inference latency (CPU; also the accelerator for networks) and the "
-            "FLOPs of an experiment's completed runs, and write them to meta.json (step 3.2). "
+            "FLOPs of an experiment's completed runs, and write them to meta.json. "
             "Runs already profiled are skipped unless --force; --dry-run lists what would be "
             "measured. Run on the reference machine only."
         ),
@@ -256,7 +255,7 @@ def build_parser() -> argparse.ArgumentParser:
     aggregate = subparsers.add_parser(
         "aggregate",
         help="write results/*.csv and report/tables/*.tex",
-        description="Aggregate an experiment's runs into results and LaTeX tables (step 3.3).",
+        description="Aggregate an experiment's runs into results and LaTeX tables.",
     )
     _experiment_option(aggregate)
     aggregate.set_defaults(handler=_run_aggregate)
@@ -266,7 +265,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="95%% intervals by scene bootstrap, paired comparisons and ablation gains",
         description=(
             "Compute the scene-bootstrap 95%% intervals of every candidate of the main tables, "
-            "the paired comparisons, and the validation gains of the ablations (step 3.5); "
+            "the paired comparisons, and the validation gains of the ablations; "
             "write results/main_intervals.csv, main_comparisons.csv, ablations.csv and their "
             "tables. Reads the saved predictions (local files)."
         ),
@@ -276,7 +275,7 @@ def build_parser() -> argparse.ArgumentParser:
     figures = subparsers.add_parser(
         "figures",
         help="write the report figures",
-        description="Produce the report figures of an experiment (step 3.4).",
+        description="Produce the report figures of an experiment.",
     )
     _experiment_option(figures)
     figures.set_defaults(handler=_run_figures)
@@ -370,7 +369,7 @@ def _run_prepare_data(args: argparse.Namespace) -> int:
 def _run_train(args: argparse.Namespace) -> int:
     """Run the ``train`` subcommand.
 
-    Each selected run starts, resumes, is skipped or stops on a configuration conflict (§4.5).
+    Each selected run starts, resumes, is skipped or stops on a configuration conflict.
     Physics and classical models are fitted in one go; networks go through the trainer.
 
     Args:
@@ -430,7 +429,7 @@ def _run_train(args: argparse.Namespace) -> int:
 def _run_evaluate(args: argparse.Namespace) -> int:
     """Run the ``evaluate`` subcommand on the completed runs of an experiment.
 
-    The test split is refused unless the experiment has ``test_unlocked: true`` (§4.6).
+    The test split is refused unless the experiment has ``test_unlocked: true``.
 
     Args:
         args: Parsed command-line arguments.
@@ -446,7 +445,8 @@ def _run_evaluate(args: argparse.Namespace) -> int:
     if args.split == "test" and not experiment.test_unlocked:
         print(
             f"trajair evaluate: the test set of experiment '{args.experiment}' is locked "
-            "(test_unlocked: false). Unlocking is a human decision recorded in Appendix D.",
+            "(test_unlocked: false). Unlocking is a human decision: set test_unlocked: true "
+            "in the experiment's YAML.",
             file=sys.stderr,
         )
         return 1
@@ -632,7 +632,8 @@ def _run_ensemble(args: argparse.Namespace) -> int:
         if args.split == "test" and not experiment.test_unlocked:
             print(
                 f"trajair ensemble: the test set of experiment '{experiment_name}' is locked "
-                "(test_unlocked: false). Unlocking is a human decision recorded in Appendix D.",
+                "(test_unlocked: false). Unlocking is a human decision: set test_unlocked: true "
+                "in the experiment's YAML.",
                 file=sys.stderr,
             )
             return 1

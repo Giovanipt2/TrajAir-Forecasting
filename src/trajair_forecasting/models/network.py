@@ -1,4 +1,4 @@
-"""Bridge between a plain PyTorch network and the :class:`Forecaster` contract (step 2.1).
+"""Bridge between a plain PyTorch network and the :class:`Forecaster` contract.
 
 Step 2.2 writes each architecture as a plain ``torch.nn.Module``::
 

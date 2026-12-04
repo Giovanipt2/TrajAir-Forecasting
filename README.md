@@ -30,7 +30,7 @@ Where will a small aircraft be in the next two minutes? From the last 11 seconds
   - [13. Limitations and future work](#13-limitations-and-future-work)
   - [14. References](#14-references)
 
-More detail: [the report](report/TrajAir_Forecasting_Report.pdf) (method and analysis), [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md) (the why of every choice), [docs/EDA_FINDINGS.md](docs/EDA_FINDINGS.md) (data decisions, with numbers) and [docs/EXECUTION_PLAN.md](docs/EXECUTION_PLAN.md) (step-by-step plan and decision record).
+More detail: [the report](report/TrajAir_Forecasting_Report.pdf) (method and analysis) and [docs/EDA_FINDINGS.md](docs/EDA_FINDINGS.md) (every data decision, with its numbers and figures).
 
 ## 1. The problem
 
@@ -97,11 +97,14 @@ The data are **not** in the repository: `uv run trajair download-data` fetches t
 
 | | |
 |---|---|
-| **Input** | 11 steps × 8 features: per-second displacement (Δx, Δy, Δz), position (x, y, z) and wind (w<sub>x</sub>, w<sub>y</sub>), from t−10 to t |
+| **Input** | One **window**: the last 11 s of the aircraft's track (per-second displacement Δx, Δy, Δz and position x, y, z) and the surface wind (w<sub>x</sub>, w<sub>y</sub>). No model sees anything else; each reads the window in the form its family needs ([§6](#6-models)) |
 | **Output** | 12 positions, every 10 s from t+10 to t+120 s, predicted at once as **offsets** from the last observed position |
 | **Metrics** | ADE (mean distance over the 12 points) and FDE (distance at 120 s), in km; error per horizon, horizontal vs. vertical, per week, alone vs. with traffic within 2 km; parameters, FLOPs, training time and latency |
 
-- **Splits by scene.** Two consecutive windows share 131 of their 132 seconds, so windows are never split at random. The authors' test folders are kept, and validation is 15% of each week's training scenes.
+- **Splits by scene.** Two consecutive windows share 131 of their 132 seconds, so windows are never split at random: whole scenes go to training, validation or test. The authors' test folders are kept, and validation is 15% of each week's training scenes.
+
+  ![Scenes and windows](docs/figures/scenes_and_windows.png)
+
 - **Locked test set.** The test set stayed locked in the configuration (`test_unlocked: false`) until every model, hyperparameter and ensemble had been chosen on validation. It was then evaluated once, and no choice was changed afterwards.
 - **Uncertainty.** Each network is trained with 3 seeds. Every number also gets a 95% interval from 1,000 bootstrap resamples of whole scenes. Two models are compared *in pairs* on the same windows: a difference is called real when its interval excludes zero.
 
@@ -215,7 +218,13 @@ The app replays real test flights. At each instant it shows what each model pred
 - **Other tabs:** the results, ablations and data of the report, read from `results/*.csv`.
 - **Plan B:** `uv run python -m demo.prepare` exports one animated scene as a standalone HTML file that opens without Python or a network.
 
-The app only reads the project's outputs, so its numbers are the report's. On a fresh clone, the networks predict from their committed checkpoints and the classical models are refitted in memory. The ensemble appears once its predictions exist (`trajair evaluate` then `trajair ensemble`, see [§10](#10-reproducing-the-results)). Details: [demo/README.md](demo/README.md).
+The app only reads the project's outputs, so its numbers are the report's. On a fresh clone, the networks predict from their committed checkpoints and the classical models are refitted in memory. The ensemble appears once its predictions exist. On a new machine, regenerate them first:
+
+```bash
+uv run trajair evaluate --experiment main --split test   # members' predictions, from the committed runs
+uv run trajair ensemble --split test                     # the ensembles, from those predictions
+uv run python -m demo.prepare                            # optional: precompute everything and export the Plan B HTML
+```
 
 ## 9. Installation
 
@@ -291,8 +300,8 @@ uv run python scripts/run_ablations.py
 ├── runs/                        trained runs (configs, metrics, histories, checkpoints)
 ├── results/                     generated result tables (CSV)
 ├── report/                      main.tex, references.bib, generated tables and figures, final PDF
-├── docs/                        project plan, execution plan and decision record, EDA findings, diagrams
-├── tests/                       310 tests (synthetic data, no download needed)
+├── docs/                        EDA findings (data decisions with numbers) and diagrams
+├── tests/                       309 tests (synthetic data, no download needed)
 ├── data/                        TrajAir weeks and window cache (downloaded, git-ignored)
 └── pyproject.toml, uv.lock      dependencies and the `trajair` entry point
 ```
@@ -300,7 +309,7 @@ uv run python scripts/run_ablations.py
 ## 12. Engineering notes
 
 ```bash
-uv run pytest                                  # 310 tests, about 20 s, on synthetic data
+uv run pytest                                  # 309 tests, about 20 s, on synthetic data
 uv run ruff check . && uv run ruff format --check .
 ```
 

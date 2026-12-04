@@ -1,4 +1,4 @@
-"""Constant velocity: the physics baseline (EXECUTION_PLAN step 1.4).
+"""Constant velocity: the physics baseline.
 
 The aircraft keeps flying at its recent velocity: the mean of its last ``k`` one-second
 displacements, extrapolated to every predicted point. ``k = 1`` is the parameter-free

@@ -1,4 +1,4 @@
-"""Tests of the configuration system (EXECUTION_PLAN step 0.3).
+"""Tests of the configuration system.
 
 Most tests write a tiny configuration folder (one deep model ``net``, one classical model
 ``lin`` and one experiment ``exp``) to a temporary directory; one test builds every model

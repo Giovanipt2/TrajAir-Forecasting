@@ -1,4 +1,4 @@
-"""Atomic file writes and small CSV helpers (EXECUTION_PLAN §4.5, step 0.4).
+"""Atomic file writes and small CSV helpers.
 
 Every checkpoint, JSON or CSV file is first written to a temporary file in the same
 folder, flushed to disk, and then renamed over the target with :func:`os.replace`, which
@@ -174,7 +174,7 @@ def truncate_csv(path: Path, max_epoch: int, column: str = "epoch") -> int:
     """Drop every row whose epoch is greater than ``max_epoch``, atomically.
 
     Used on resume so that ``history.csv`` ends at the last checkpointed epoch and no
-    row is duplicated (§4.5).
+    row is duplicated.
 
     Args:
         path: CSV file; nothing happens if it does not exist.
