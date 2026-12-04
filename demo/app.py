@@ -1,4 +1,4 @@
-"""Interactive 2D/3D Streamlit demo for TrajAir trajectory forecasting (Phase 5).
+"""Interactive 2D/3D Streamlit demo for TrajAir trajectory forecasting.
 
 Launch offline from the repository root::
 
@@ -52,7 +52,6 @@ from demo.core import (  # noqa: E402
     model_info,
     model_uses_wind,
     one_run_per_model,
-    plan_progress,
     results_comparisons,
     results_leaderboard,
     rule_windows,
@@ -1077,7 +1076,7 @@ def _render_results_tab(experiment: str, split: str, runs: list, data_cfg) -> No
 
 
 def _render_ablations_tab() -> None:
-    """Render the ablation results of the report (§7.7): figure and gains with intervals."""
+    """Render the ablation results of the report: figure and gains with intervals."""
     st.markdown(
         "**Does more information help?** Each variant changes one thing (history 30/60 s, "
         "nearest aircraft, noise augmentation, no wind), then the factors that helped are "
@@ -1170,7 +1169,7 @@ def _render_eda_tab(cache_dir: Path, data_cfg) -> None:
 
 
 def _render_project_tab(split: str) -> None:
-    """Render concise project overview and live EXECUTION_PLAN progress."""
+    """Render a concise overview of the task and the headline numbers."""
     board = results_leaderboard(split)
     by_model = board.set_index("model") if not board.empty else pd.DataFrame()
     neutral = {"delta_color": "off", "delta_arrow": "off"}
@@ -1187,14 +1186,6 @@ def _render_project_tab(split: str) -> None:
             column.metric(
                 f"{label} ({split})", f"{r['ade']:.3f} km ADE", f"{r['fde']:.3f} km FDE", **neutral
             )
-
-    prog = plan_progress()
-    if not prog.empty:
-        done = int((prog["status"] == "done").sum())
-        total = len(prog)
-        pct = 100 * done / total
-        st.progress(done / total, text=f"Execution plan: {done} / {total} steps ({pct:.0f}%)")
-        st.dataframe(prog, hide_index=True, width="stretch", height=420)
 
 
 # --------------------------------------------------------------------------- main

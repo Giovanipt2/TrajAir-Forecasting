@@ -1,4 +1,4 @@
-"""Transformer encoder with a [CLS] token (EXECUTION_PLAN step 2.2, PROJECT_PLAN §3.3).
+"""Transformer encoder with a [CLS] token.
 
 Each second becomes a token (a linear projection of its features instead of a word
 embedding). A learned ``[CLS]`` token is prepended and a learned position embedding is

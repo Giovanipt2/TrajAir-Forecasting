@@ -1,4 +1,4 @@
-"""Device selection (EXECUTION_PLAN §4.8, step 0.4).
+"""Device selection.
 
 Code never hard-codes a device: it asks :func:`get_device`, which with ``"auto"`` picks
 CUDA, then Apple's MPS, then the CPU.

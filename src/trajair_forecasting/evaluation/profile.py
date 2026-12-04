@@ -1,4 +1,4 @@
-"""Inference cost of a run: latency and FLOPs (EXECUTION_PLAN step 3.2, §4.4).
+"""Inference cost of a run: latency and FLOPs.
 
 **Latency** is the wall time of one call to the model's ``predict``: raw windows (NumPy)
 in, offsets (NumPy) out. It is what a user of the model pays, and it is the same call for

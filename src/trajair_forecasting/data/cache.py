@@ -1,4 +1,4 @@
-"""Window cache: build once the arrays every model uses (EXECUTION_PLAN step 1.3).
+"""Window cache: build once the arrays every model uses.
 
 ``prepare_data`` turns the scene files and a :class:`~trajair_forecasting.config.DataConfig`
 into ``data/cache/<fingerprint>/``::
@@ -12,7 +12,7 @@ into ``data/cache/<fingerprint>/``::
 The fingerprint hashes the data configuration, the list and size of the source files and
 :data:`CACHE_VERSION`; any change gives a new folder, and an existing folder is reused.
 Arrays are stored unscaled; models standardise the inputs with ``scaler.json``, computed on
-the training windows only (targets stay in km: EXECUTION_PLAN Appendix D). The folder is
+the training windows only (targets stay in km). The folder is
 written under a temporary name and renamed when complete, so a crash never leaves a partial
 cache.
 """

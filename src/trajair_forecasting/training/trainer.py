@@ -1,4 +1,4 @@
-"""The training loop of the networks (EXECUTION_PLAN step 2.1).
+"""The training loop of the networks.
 
 :func:`fit_network` trains any ``torch.nn.Module`` that maps standardised windows
 ``(B, obs_len, F)`` to offsets ``(B, T, 3)`` (or ``(B, 3T)``) in km:
@@ -14,8 +14,8 @@
   interrupted training ends exactly like an uninterrupted one (on the same device);
 - at the end, the best weights are loaded back into the module.
 
-Hooks for later steps: ``checkpoints=False`` and ``figures=False`` (Optuna light runs,
-step 2.3), ``epoch_callback`` (Optuna pruning) and ``augment`` (noise ablation, Phase 4).
+Hooks for later steps: ``checkpoints=False`` and ``figures=False`` (Optuna light
+runs), ``epoch_callback`` (Optuna pruning) and ``augment`` (noise ablation).
 """
 
 import math
@@ -57,7 +57,7 @@ HISTORY_COLUMNS: tuple[str, ...] = (
     "epoch_time_s",
     "is_best",
 )
-"""Columns of a network's ``history.csv`` (EXECUTION_PLAN §4.4), in order."""
+"""Columns of a network's ``history.csv``, in order."""
 
 TRAIN_SUBSET_SIZE = 10_000
 """Training windows (fixed, seeded) on which ``train_ade`` / ``train_fde`` are measured."""

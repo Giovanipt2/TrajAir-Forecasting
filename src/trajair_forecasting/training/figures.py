@@ -1,6 +1,6 @@
-"""Per-epoch figure of the fixed validation windows (EXECUTION_PLAN step 2.1).
+"""Per-epoch figure of the fixed validation windows.
 
-Every few epochs the trainer draws the four validation windows chosen by rule in step 1.3
+Every few epochs the trainer draws the four validation windows chosen by rule in the cache
 (straight, turning, climbing, descending), in top view: observed positions, true future,
 predicted future and the runway, so that one can watch a network learn to turn.
 """

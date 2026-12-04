@@ -1,4 +1,4 @@
-"""Tests of the model zoo: MLP, GRU and Transformer (EXECUTION_PLAN step 2.2).
+"""Tests of the model zoo: MLP, GRU and Transformer.
 
 Every network is built from its real ``configs/models/<name>.yaml`` through the model
 registry, as ``trajair train`` does.

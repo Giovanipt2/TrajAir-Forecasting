@@ -1,4 +1,4 @@
-# Ablation (Phase 4, stage 1): 30 s of observed history instead of 11 s.
+# Ablation (stage 1): 30 s of observed history instead of 11 s.
 # Run by scripts/run_ablations.py; validation only.
 name: abl_hist30
 models: [lightgbm, mlp, gru, transformer]

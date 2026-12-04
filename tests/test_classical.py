@@ -1,7 +1,7 @@
-"""Tests of the classical baselines: Ridge, k-NN and LightGBM (EXECUTION_PLAN step 1.5).
+"""Tests of the classical baselines: Ridge, k-NN and LightGBM.
 
-Also covers the refit of a classical run whose ``model.joblib`` is missing (step 2.6) and
-LightGBM's process-wide thread limit on macOS (step 3.1).
+Also covers the refit of a classical run whose ``model.joblib`` is missing and
+LightGBM's process-wide thread limit on macOS.
 """
 
 import json

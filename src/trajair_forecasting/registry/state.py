@@ -1,4 +1,4 @@
-"""What to do with a run before training it: start, skip, resume or conflict (§4.5, step 0.6).
+"""What to do with a run before training it: start, skip, resume or conflict.
 
 The decision only reads the run folder, so it is safe to call for ``--dry-run``:
 

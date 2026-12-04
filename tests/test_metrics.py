@@ -1,4 +1,4 @@
-"""Tests of the accuracy metrics (EXECUTION_PLAN step 0.7)."""
+"""Tests of the accuracy metrics."""
 
 import numpy as np
 import pandas as pd

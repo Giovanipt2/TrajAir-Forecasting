@@ -1,4 +1,4 @@
-"""Tests of the atomic writes and CSV helpers (EXECUTION_PLAN step 0.4)."""
+"""Tests of the atomic writes and CSV helpers."""
 
 import json
 import os

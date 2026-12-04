@@ -45,7 +45,6 @@ from demo.core import (  # noqa: E402
     model_order,
     model_uses_wind,
     one_run_per_model,
-    plan_progress,
     results_comparisons,
     results_leaderboard,
     rule_windows,
@@ -408,10 +407,3 @@ def test_plots_and_plan_b_export(demo_workdir: Path, monkeypatch: pytest.MonkeyP
         config_dir=cfg_dir,
     )
     assert "constant_velocity/seed_1" in prep
-
-
-def test_plan_progress_reads_real_execution_plan() -> None:
-    """Execution plan parser extracts phases and step statuses."""
-    df = plan_progress()
-    assert not df.empty
-    assert {"phase", "step", "title", "status"}.issubset(df.columns)

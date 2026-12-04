@@ -1,8 +1,8 @@
 # EDA findings: the data decisions
 
-This document records the data decisions taken in the exploratory analysis (EXECUTION_PLAN step 1.2), with the numbers and figures that support them. The analysis is in [`notebooks/01_eda.ipynb`](../notebooks/01_eda.ipynb); figures are in [`report/figures/eda/`](../report/figures/eda/); the decided values are in [`configs/data.yaml`](../configs/data.yaml). Changing any of them changes the data protocol: update this file, `configs/data.yaml` and EXECUTION_PLAN Appendix D together.
+This document records the data decisions taken in the exploratory analysis, with the numbers and figures that support them. The analysis is in [`notebooks/01_eda.ipynb`](../notebooks/01_eda.ipynb); figures are in [`report/figures/eda/`](../report/figures/eda/); the decided values are in [`configs/data.yaml`](../configs/data.yaml). Changing any of them changes the data protocol: update this file and `configs/data.yaml` together.
 
-Terms (PROJECT_PLAN §2): a **scene** is one file; a **track** is one aircraft in one scene; a **segment** is a stretch of consecutive seconds of a track; a **window** is one aircraft at its last observed second `t`, inside one segment, using positions `t−11 … t+120` (132 s). The labels **EDA-1 … EDA-9** number the analyses of the step 1.2 table, and **D-…** the decisions they inform (D-alt: altitude, D-ground: ground filter, D-noise: noise levels, D-traffic: definition of "with traffic").
+Terms: a **scene** is one file; a **track** is one aircraft in one scene; a **segment** is a stretch of consecutive seconds of a track; a **window** is one aircraft at its last observed second `t`, inside one segment, using positions `t−11 … t+120` (132 s). The labels **EDA-1 … EDA-9** number the analyses, and **D-…** the decisions they inform (D-alt: altitude, D-ground: ground filter, D-noise: noise levels, D-traffic: definition of "with traffic").
 
 ## Decisions at a glance
 
@@ -77,7 +77,7 @@ The limitation goes into the report's dataset section. In the notebook, the per-
 
 The authors resampled the irregular ADS-B reports (every one to a few seconds) to 1 Hz by linear interpolation: 35.6 % of all points and 18.1 % of airborne points lie on straight stretches (second difference of `x` and `y` below 1 cm). On the other airborne points (111,156 points), the robust standard deviation (1.4826 × MAD) of the residuals around a centred 9-point quadratic fit, corrected for the fit, is **4.2 m in x, 2.5 m in y (3.5 m per horizontal axis) and 2.0 m in z**. The median 1 s displacement of airborne points is **43.7 m**.
 
-**Decision D-noise.** The noise ablation (Phase 4) uses σ = 0.5×, 1× and 2× the measured jitter:
+**Decision D-noise.** The noise ablation uses σ = 0.5×, 1× and 2× the measured jitter:
 
 | Level | σ per horizontal axis | σ vertical | σ_xy / median 1 s displacement |
 | --- | --- | --- | --- |
@@ -85,7 +85,7 @@ The authors resampled the irregular ADS-B reports (every one to a few seconds) t
 | 1× | 3.5 m | 2.0 m | 8.0 % |
 | 2× | 6.9 m | 4.0 m | 15.8 % |
 
-All levels are below the 25 % limit (10.9 m), so the speed information is preserved. These values are recorded here and in Appendix D; they enter the configuration with the `abl_noise` experiment.
+All levels are below the 25 % limit (10.9 m), so the speed information is preserved. These values are recorded here; they enter the configuration with the `abl_noise` experiment.
 
 ## EDA-6 — Wind and the runway in use
 
@@ -125,7 +125,7 @@ Training windows after D-ground (height: diagnostic height above the day's groun
 
 Speeds and heights are similar across weeks; wind and traffic differ somewhat. This supports pooling the weeks for training; per-week results should be read with these differences in mind.
 
-## Notes for step 1.3 (window builder)
+## Notes for the window builder
 
 - `z` is used as given; no altitude correction.
 - Ground flag of a point: horizontal speed < `ground_filter.max_speed_mps` (11 m/s), speed from the previous second (the next second for the first point of a segment). Rule B uses all 132 points of the window (`t−11 … t+120`).

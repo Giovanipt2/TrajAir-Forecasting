@@ -1,11 +1,11 @@
-"""Training runs of the models that fit in one go: physics and classical (EXECUTION_PLAN 1.4).
+"""Training runs of the models that fit in one go: physics and classical.
 
 A run is started by ``trajair train`` once the checkpointer has decided to start it
 (``resolve_run_state``). The model is fitted on the training windows, saved in the run
 folder, evaluated on validation (predictions + ``metrics.json``), and the run is closed with
-one ``history.csv`` row (§4.4: the validation columns plus ``fit_time_s``).
+one ``history.csv`` row (the validation columns plus ``fit_time_s``).
 
-:func:`train_network` does the same for networks (step 2.1): it starts or resumes the run,
+:func:`train_network` does the same for networks: it starts or resumes the run,
 trains with :func:`~trajair_forecasting.training.trainer.fit_network` (through the model's
 ``fit``), evaluates the best checkpoint on validation and fills ``meta.json``.
 """
@@ -55,9 +55,7 @@ def train_fitted_model(
         Exception: Whatever fitting raises; the run is then marked ``failed``.
     """
     if config.model.family == "deep":
-        raise ValueError(
-            f"'{config.model.name}' is a network: it is trained by the trainer (step 2.1)"
-        )
+        raise ValueError(f"'{config.model.name}' is a network: it is trained by the trainer")
     if action != "start":
         raise ValueError(f"a {config.model.family} run can only start, not '{action}'")
     cache_dir, _ = prepare_data(config.data, data_root, cache_root or Path(data_root) / "cache")

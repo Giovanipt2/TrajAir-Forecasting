@@ -1,4 +1,4 @@
-"""Classical machine-learning baselines: Ridge, k-NN and LightGBM (EXECUTION_PLAN step 1.5).
+"""Classical machine-learning baselines: Ridge, k-NN and LightGBM.
 
 All three implement :class:`~trajair_forecasting.models.base.Forecaster` with
 ``family = "classical"`` and consume the same window cache as every other model:
@@ -52,8 +52,7 @@ def limit_lightgbm_threads() -> None:
     The ``num_threads`` parameter of ``fit`` / ``predict`` does not reach every parallel
     region: loading a saved model (``joblib.load`` of the boosters parses the trees in
     parallel) crashes the process with a segmentation fault once PyTorch is loaded.
-    LightGBM's global limit (``LGBM_SetMaxThreads``, C API since 4.1) covers all of them
-    (EXECUTION_PLAN Appendix D, 1 Dec).
+    LightGBM's global limit (``LGBM_SetMaxThreads``, C API since 4.1) covers all of them.
     """
     lgb.basic._LIB.LGBM_SetMaxThreads(ctypes.c_int(1))
 

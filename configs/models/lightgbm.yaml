@@ -1,5 +1,5 @@
 # Tuned by `trajair tune --model lightgbm` on 2026-11-30: Optuna search on validation ADE
-# (search space: EXECUTION_PLAN Appendix A; study: runs/optuna_lightgbm/study.db).
+# (search space: tuning/spaces.py; study: runs/optuna_lightgbm/study.db).
 family: classical
 params:
   num_leaves: 252

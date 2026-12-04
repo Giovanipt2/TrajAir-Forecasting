@@ -1,4 +1,4 @@
-"""Tests of early stopping (EXECUTION_PLAN step 0.6)."""
+"""Tests of early stopping."""
 
 import math
 

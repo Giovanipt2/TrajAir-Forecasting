@@ -1,4 +1,4 @@
-# Ensembles of already-trained runs (EXECUTION_PLAN step 2.6; decision record, Appendix D).
+# Ensembles of already-trained runs.
 # Built by `trajair ensemble --split val` (and `--split test` once main is unlocked) from the
 # members' saved predictions: nothing is trained or fitted.
 #
@@ -10,8 +10,8 @@
 # - Three member sets (deep learning; + LightGBM; + k-NN) x two member choices (seed 1; the
 #   three seeds) = six ensembles of `main` runs.
 # - `ens_nowind_dl_lgbm_s123` is the same composition as `ens_dl_lgbm_s123`, with the runs of
-#   `abl_wind` (the same models without the wind features): it combines the two findings of
-#   2.6 and Phase 4, with no new training or tuning.
+#   `abl_wind` (the same models without the wind features): it combines the findings of
+#   the ensembles and of the wind ablation, with no new training or tuning.
 # - `experiment` is the members' default experiment; an ensemble of another experiment's
 #   runs is written `{experiment: <name>, members: {model: [seeds]}}`.
 experiment: main

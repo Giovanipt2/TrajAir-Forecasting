@@ -1,4 +1,4 @@
-"""Metrics of saved predictions on a chosen set of windows (ablations, PROJECT_PLAN §4.1).
+"""Metrics of saved predictions on a chosen set of windows (ablations).
 
 Experiments with a longer history (``abl_hist30``, ``abl_hist60``) have fewer windows: a
 window needs ``obs_len`` seconds of past inside its segment. To compare them fairly with the

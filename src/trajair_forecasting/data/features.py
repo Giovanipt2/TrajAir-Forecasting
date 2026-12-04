@@ -1,4 +1,4 @@
-"""Per-point quantities used to build windows (EXECUTION_PLAN step 1.3).
+"""Per-point quantities used to build windows.
 
 Everything here is computed once per point of the table returned by
 :func:`~trajair_forecasting.data.loader.load_points` (sorted by track and frame, so the

@@ -1,4 +1,4 @@
-"""Accuracy metrics shared by every model and analysis (EXECUTION_PLAN §3.5, step 0.7).
+"""Accuracy metrics shared by every model and analysis.
 
 All functions are pure and work in km. Array functions take predicted and true positions
 of shape ``(N, T, 3)`` (``T = 12`` future points, coordinates ``x, y, z``); offsets from

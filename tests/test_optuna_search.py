@@ -1,4 +1,4 @@
-"""Tests of the Optuna hyperparameter search (EXECUTION_PLAN steps 1.5 and 2.3)."""
+"""Tests of the Optuna hyperparameter search."""
 
 import shutil
 from pathlib import Path

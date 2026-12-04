@@ -1,4 +1,4 @@
-"""Grid search on validation for the models with a small discrete space (EXECUTION_PLAN 1.4–1.5).
+"""Grid search on validation for the models with a small discrete space.
 
 ``trajair tune --model <name>`` fits the model for every combination of
 :data:`~trajair_forecasting.tuning.spaces.GRIDS` on the training windows, scores it by
@@ -139,6 +139,6 @@ def _write_params(path: Path, model: str, best: dict[str, Any]) -> None:
     date = datetime.now(UTC).date().isoformat()
     header = (
         f"# Tuned by `trajair tune --model {model}` on {date}: grid search on validation ADE\n"
-        f"# (search space: EXECUTION_PLAN Appendix A; results: runs/tune_{model}/grid.csv).\n"
+        f"# (search space: tuning/spaces.py; results: runs/tune_{model}/grid.csv).\n"
     )
     atomic_write_text(path, header + yaml.safe_dump(content, sort_keys=False))

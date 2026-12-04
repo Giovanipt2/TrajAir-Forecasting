@@ -1,7 +1,7 @@
-"""Validation split: whole scenes drawn from each week's train folder (EXECUTION_PLAN 1.3).
+"""Validation split: whole scenes drawn from each week's train folder.
 
 Windows one second apart share almost all their seconds, so validation receives whole
-scenes, never loose windows (PROJECT_PLAN §2). For each week, ``round(val_fraction × n)``
+scenes, never loose windows. For each week, ``round(val_fraction × n)``
 of the ``n`` scenes of its train folder are drawn at random. Because scenes differ in
 length, the share of validation **windows** can drift from ``val_fraction``; the draw is
 accepted only if every week's window share is within ``tolerance`` of it, otherwise it is

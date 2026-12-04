@@ -1,4 +1,4 @@
-"""Tests of the ``trajair`` command-line interface (EXECUTION_PLAN steps 0.2 and 0.8).
+"""Tests of the ``trajair`` command-line interface.
 
 Tests that read configurations or runs work in a temporary folder that holds a copy of the
 repository's ``configs/`` and an empty ``runs/``, used as the working directory.
@@ -33,7 +33,7 @@ SUBCOMMANDS: tuple[str, ...] = (
     "aggregate",
     "figures",
 )
-"""Every subcommand of EXECUTION_PLAN §4.3."""
+"""Every subcommand of the command line."""
 
 
 @pytest.fixture
@@ -85,7 +85,7 @@ def start_run(model: str, seed: int) -> RunRecord:
 
 
 def test_help_lists_every_subcommand(capsys: pytest.CaptureFixture[str]) -> None:
-    """``trajair --help`` lists the eight subcommands of §4.3."""
+    """``trajair --help`` lists every subcommand."""
     with pytest.raises(SystemExit) as excinfo:
         cli.main(["--help"])
 
@@ -171,7 +171,7 @@ def test_dry_run_of_a_fresh_experiment(workdir: Path, capsys: pytest.CaptureFixt
 def test_dry_run_reports_skip_resume_and_conflict(
     workdir: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Completed, interrupted and reconfigured runs get their §4.5 action."""
+    """Completed, interrupted and reconfigured runs get the right action."""
     start_run("ridge", 1).finish("completed")
     interrupted = start_run("gru", 2)
     last_checkpoint_path(interrupted.run_dir).parent.mkdir(parents=True)

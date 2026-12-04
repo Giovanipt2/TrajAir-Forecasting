@@ -1,5 +1,5 @@
 # Tuned by `trajair tune --model ridge` on 2026-11-30: grid search on validation ADE
-# (search space: EXECUTION_PLAN Appendix A; results: runs/tune_ridge/grid.csv).
+# (search space: tuning/spaces.py; results: runs/tune_ridge/grid.csv).
 family: classical
 params:
   alpha: 316.22776601683796

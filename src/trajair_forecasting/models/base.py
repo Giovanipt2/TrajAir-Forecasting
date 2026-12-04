@@ -1,4 +1,4 @@
-"""The common interface of every model (EXECUTION_PLAN step 1.4, §4.1).
+"""The common interface of every model.
 
 Every model of the ladder — physics, classical and networks — is a :class:`Forecaster`:
 
@@ -11,7 +11,7 @@ Every model of the ladder — physics, classical and networks — is a :class:`F
 
 Inputs ``X`` are the raw (unscaled) windows of the cache. Models that need standardised
 inputs call :meth:`ModelContext.standardise`, which applies the training statistics of the
-cache's ``scaler.json``; targets are never standardised (EXECUTION_PLAN Appendix D).
+cache's ``scaler.json``; targets are never standardised.
 """
 
 from abc import ABC, abstractmethod
@@ -167,7 +167,7 @@ class Forecaster(ABC):
 
         The default is for models whose cost is not a fixed operation count (k-NN searches
         the training set, LightGBM walks trees): they are compared by measured latency
-        instead (EXECUTION_PLAN 3.2).
+        instead.
 
         Returns:
             ``(flops, method)``; here ``(None, "not_applicable")``.

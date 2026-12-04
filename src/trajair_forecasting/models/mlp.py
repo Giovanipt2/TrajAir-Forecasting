@@ -1,4 +1,4 @@
-"""MLP on the flattened window (EXECUTION_PLAN step 2.2, PROJECT_PLAN §3.3).
+"""MLP on the flattened window.
 
 The window is flattened into one vector (the network has no notion of order), passed
 through ``num_layers`` hidden layers (Linear, ReLU, Dropout) and mapped to the

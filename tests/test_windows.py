@@ -1,4 +1,4 @@
-"""Tests of the window builder, validation split, scalers and cache (EXECUTION_PLAN 1.3).
+"""Tests of the window builder, validation split, scalers and cache.
 
 They run on the small synthetic week of ``tests/synthetic.py``.
 """

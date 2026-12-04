@@ -1,4 +1,4 @@
-"""Tests of the model interface, constant velocity and the evaluation path (EXECUTION_PLAN 1.4).
+"""Tests of the model interface, constant velocity and the evaluation path.
 
 The end-to-end test runs ``tune → train → evaluate`` through the command line on the
 synthetic week of ``tests/synthetic.py``, in a temporary working directory.
@@ -124,7 +124,7 @@ def test_context_standardises_inputs_with_training_statistics() -> None:
 
 
 def test_metrics_follow_the_schema_and_the_metric_functions() -> None:
-    """metrics.json has the §4.4 keys and its numbers come from evaluation/metrics.py."""
+    """metrics.json has the expected keys and its numbers come from evaluation/metrics.py."""
     rng = np.random.default_rng(0)
     P_true = rng.normal(size=(4, 12, 3)).astype(np.float32)
     predicted = P_true + 0.1

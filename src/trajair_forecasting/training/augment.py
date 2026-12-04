@@ -1,4 +1,4 @@
-"""Training-time position-noise augmentation (noise ablation, PROJECT_PLAN §4.1).
+"""Training-time position-noise augmentation (noise ablation).
 
 Gaussian noise is added to the observed positions of a raw batch, as if the surveillance
 data had measured them slightly differently:

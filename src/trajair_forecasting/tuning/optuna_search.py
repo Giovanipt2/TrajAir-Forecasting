@@ -1,4 +1,4 @@
-"""Optuna hyperparameter search on validation (EXECUTION_PLAN steps 1.5 and 2.3).
+"""Optuna hyperparameter search on validation.
 
 ``trajair tune --model <name> --trials <N>`` runs a persistent SQLite Optuna study
 (``runs/optuna_<model>/study.db``) with TPE sampling and median pruning:
@@ -13,7 +13,7 @@ the history / importance plots are saved as ``report/figures/optuna/<model>/hist
 ``importances.png`` (:func:`study_figures_dir`). The test split is never used.
 
 **Other experiments never touch the main study or the model YAML files.** With
-``--experiment <name>`` other than ``main`` (ablation re-tuning, Phase 4), the experiment
+``--experiment <name>`` other than ``main`` (ablation re-tuning), the experiment
 must list a single model, and:
 
 - the study and its trials live in ``runs/<name>/optuna_<model>/``;
@@ -67,10 +67,10 @@ from trajair_forecasting.utils.io import atomic_write_text
 from trajair_forecasting.utils.seed import set_seed
 
 OPTUNA_MAX_EPOCHS = 60
-"""Epoch cap for network Optuna trials (EXECUTION_PLAN step 2.3)."""
+"""Epoch cap for network Optuna trials."""
 
 OPTUNA_PATIENCE = 8
-"""Early-stopping patience for network Optuna trials (EXECUTION_PLAN step 2.3)."""
+"""Early-stopping patience for network Optuna trials."""
 
 OPTUNA_PRUNER_WARMUP = 5
 """Warmup epochs before ``MedianPruner`` can prune a network trial."""
@@ -368,7 +368,7 @@ def _write_optuna_params(
     date = datetime.now(UTC).date().isoformat()
     header = (
         f"# Tuned by `trajair tune --model {model}` on {date}: Optuna search on validation ADE\n"
-        f"# (search space: EXECUTION_PLAN Appendix A; study: runs/optuna_{model}/study.db).\n"
+        f"# (search space: tuning/spaces.py; study: runs/optuna_{model}/study.db).\n"
     )
     atomic_write_text(path, header + yaml.safe_dump(content, sort_keys=False))
 

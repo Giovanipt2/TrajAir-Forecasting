@@ -1,4 +1,4 @@
-"""Tests of the run registry (EXECUTION_PLAN step 0.5)."""
+"""Tests of the run registry."""
 
 import json
 from pathlib import Path
@@ -52,7 +52,7 @@ def start_run(runs_root: Path, model: str = "gru", seed: int = 1, **kwargs: Any)
 
 
 def fake_predictions(n_windows: int = 4, n_points: int = 12) -> pd.DataFrame:
-    """Build a predictions table with the §4.4 schema (float64 values, to test the cast).
+    """Build a predictions table with the run schema (float64 values, to test the cast).
 
     Args:
         n_windows: Number of rows.
@@ -81,7 +81,7 @@ def small_figure() -> Figure:
 
 
 def test_fake_training_loop_produces_a_complete_run_folder(tmp_path: Path) -> None:
-    """A fake training loop through RunRecord yields the §4.4 layout (checkpoints aside)."""
+    """A fake training loop through RunRecord yields the run-folder layout (checkpoints aside)."""
     record = start_run(tmp_path, device="cpu", command="trajair train --models gru")
     for epoch in range(1, 4):
         record.log_epoch(epoch=epoch, lr=1.0e-3, train_loss=1.0 / epoch, val_ade=2.0 / epoch)
@@ -112,7 +112,7 @@ def test_fake_training_loop_produces_a_complete_run_folder(tmp_path: Path) -> No
 
 
 def test_initial_meta_has_every_field(tmp_path: Path) -> None:
-    """meta.json starts with every §4.4 key, identity and environment filled in."""
+    """meta.json starts with every key, identity and environment filled in."""
     config = run_config()
     record = start_run(tmp_path, device="cpu", command="trajair train")
 

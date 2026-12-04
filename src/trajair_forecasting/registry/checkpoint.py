@@ -1,4 +1,4 @@
-"""Checkpoints of the networks: ``last.pt`` to resume, ``best.pt`` to evaluate (§4.5, step 0.6).
+"""Checkpoints of the networks: ``last.pt`` to resume, ``best.pt`` to evaluate.
 
 ``last.pt`` is written at the end of every epoch and holds everything needed to continue
 training exactly: model, optimizer and scheduler states, the epoch, the early-stopping

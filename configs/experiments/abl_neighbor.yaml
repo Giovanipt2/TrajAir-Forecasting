@@ -1,4 +1,4 @@
-# Ablation (Phase 4, stage 1): nearest-aircraft features (8 -> 13 per step).
+# Ablation (stage 1): nearest-aircraft features (8 -> 13 per step).
 # Run by scripts/run_ablations.py; validation only.
 name: abl_neighbor
 models: [lightgbm, mlp, gru, transformer]

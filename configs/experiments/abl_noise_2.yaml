@@ -1,4 +1,4 @@
-# Ablation (Phase 4, stage 1): position noise during training, level 2 = 1x the
+# Ablation (stage 1): position noise during training, level 2 = 1x the
 # measured jitter (EDA_FINDINGS D-noise: 3.5 m per horizontal axis, 2.0 m vertical).
 # Run by scripts/run_ablations.py; validation only.
 name: abl_noise_2
