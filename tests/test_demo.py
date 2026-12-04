@@ -20,12 +20,15 @@ from synthetic import write_synthetic_week  # noqa: E402
 from demo.core import (  # noqa: E402
     BEST_ENSEMBLE,
     DEFAULT_MODELS,
+    HIGHLIGHT_KINDS,
     MODELS,
+    TOUR,
     EnsembleRun,
     ablation_gains,
     airborne_points,
     aircraft_telemetry,
     cache_dir_for,
+    circuit_window,
     compatible_runs,
     discover_runs,
     ensemble_available,
@@ -47,6 +50,7 @@ from demo.core import (  # noqa: E402
     results_leaderboard,
     rule_windows,
     runs_table,
+    runway_passes,
     scene_catalog,
     scene_data,
     scene_key_of,
@@ -208,10 +212,29 @@ def test_core_tables_scenes_and_predictions(demo_workdir: Path) -> None:
     # The report's rule picks the same kinds of key moments on any split.
     chosen = rule_windows(windows, pos_run)
     assert set(chosen) <= {"straight", "turning", "climbing", "descending", "all_fail"}
+    circuit = circuit_window(windows, points, pos_run, pos_run)
+    assert circuit is None or circuit in set(windows.meta["window_id"])
     if chosen:
         assert "all_fail" in chosen
         assert set(chosen.values()) <= set(windows.meta["window_id"])
         assert "all_fail" not in rule_windows(windows, None)
+
+
+def test_training_circuits_and_tour() -> None:
+    """Runway passes count laps of the pattern; every tour step opens a known key moment."""
+    lap = np.array([[-1.0, 1.4, 0.7], [0.5, 0.0, 0.4], [2.0, 0.0, 0.5], [3.0, -1.4, 0.7]])
+    two_laps = np.vstack([lap, lap])
+    assert runway_passes(lap) == 1
+    assert runway_passes(two_laps) == 2
+    assert runway_passes(np.empty((0, 3))) == 0
+    assert [step.kind for step in TOUR] == [
+        "turning",
+        "climbing",
+        "circuits",
+        "straight",
+        "all_fail",
+    ]
+    assert {step.kind for step in TOUR} <= set(HIGHLIGHT_KINDS)
 
 
 def test_ensemble_predictions_are_read_not_recomputed(demo_workdir: Path) -> None:

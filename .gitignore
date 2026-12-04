@@ -36,3 +36,9 @@ report/*.log
 report/*.out
 report/*.synctex.gz
 report/*.toc
+report/*.pdf
+!report/TrajAir_Forecasting_Report.pdf
+
+# Local agent skills (symlinks into .venv; not versioned)
+.claude/
+.agents/

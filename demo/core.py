@@ -1098,6 +1098,7 @@ HIGHLIGHT_KINDS: tuple[str, ...] = (
     "straight",
     "climbing",
     "descending",
+    "circuits",
     "learning_wins",
     "physics_wins",
     "disagree",
@@ -1137,6 +1138,141 @@ def rule_windows(windows: WindowSet, ensemble_positions: np.ndarray | None) -> d
     if ensemble_positions is not None:
         out["all_fail"] = str(ids[flights["failure"]])
     return out
+
+
+RUNWAY_BOX_KM: tuple[float, float, float] = (-0.2, 1.7, 0.1)
+"""``(x_min, x_max, |y| max)`` of the box around runway 08/26 used to count runway passes."""
+
+
+def runway_passes(xyz: np.ndarray) -> int:
+    """Count how many times a track enters the box around the runway.
+
+    An aircraft flying training circuits (take-off, traffic pattern, touch-and-go) passes
+    over the runway once per lap.
+
+    Args:
+        xyz: Positions ``(n, 3)`` in time order (km).
+
+    Returns:
+        Number of entries into :data:`RUNWAY_BOX_KM` (a track that starts inside counts 1).
+    """
+    x_min, x_max, y_max = RUNWAY_BOX_KM
+    inside = (xyz[:, 0] > x_min) & (xyz[:, 0] < x_max) & (np.abs(xyz[:, 1]) < y_max)
+    if not len(inside):
+        return 0
+    return int(inside[0]) + int(np.sum(inside[1:] & ~inside[:-1]))
+
+
+def circuit_window(
+    windows: WindowSet,
+    points: pd.DataFrame,
+    physics: np.ndarray,
+    learned: np.ndarray,
+) -> str | None:
+    """Pick a window of the aircraft that flies the most training circuits.
+
+    The aircraft is the track of the split with the most runway passes (ties: more
+    windows); its window is the one where the learned model beats physics by the most, the
+    moment the learned pattern is most visible.
+
+    Args:
+        windows: Windows of the split.
+        points: Scene points (all weeks and folders).
+        physics: Constant-velocity predictions ``(N, T, 3)``.
+        learned: Predictions of the learned model shown (the best ensemble) ``(N, T, 3)``.
+
+    Returns:
+        A window id, or ``None`` if no track passes the runway twice.
+    """
+    meta = windows.meta
+    keys = meta[["week", "source_split", "scene", "aircraft_id"]].drop_duplicates()
+    best: tuple[int, int, tuple] | None = None
+    counts = meta.groupby(["week", "source_split", "scene", "aircraft_id"]).size()
+    merged = points.merge(
+        keys.rename(columns={"source_split": "split"}),
+        on=["week", "split", "scene", "aircraft_id"],
+    )
+    for key, track in merged.sort_values("frame").groupby(
+        ["week", "split", "scene", "aircraft_id"], observed=True
+    ):
+        passes = runway_passes(track[["x", "y", "z"]].to_numpy(np.float64))
+        score = (passes, int(counts.get(key, 0)), key)
+        if passes >= 2 and (best is None or score[:2] > best[:2]):
+            best = score
+    if best is None:
+        return None
+    week, split, scene, aircraft = best[2]
+    rows = np.flatnonzero(
+        (meta["week"] == week).to_numpy()
+        & (meta["source_split"] == split).to_numpy()
+        & (meta["scene"] == scene).to_numpy()
+        & (meta["aircraft_id"] == aircraft).to_numpy()
+        & ~meta["ground_at_t"].to_numpy(bool)
+    )
+    if not len(rows):
+        return None
+    gain = window_errors(physics[rows], windows.P_true[rows]).mean(axis=1) - window_errors(
+        learned[rows], windows.P_true[rows]
+    ).mean(axis=1)
+    return str(meta["window_id"].iloc[rows[int(np.argmax(gain))]])
+
+
+@dataclass(frozen=True)
+class TourStep:
+    """One step of the guided tour (a 5-minute presentation of the test flights).
+
+    Attributes:
+        kind: Key moment it opens (:data:`HIGHLIGHT_KINDS`).
+        title: Short title, shown in the step list.
+        text: What to look at, shown above the map while the step's flight is open.
+    """
+
+    kind: str
+    title: str
+    text: str
+
+
+TOUR: tuple[TourStep, ...] = (
+    TourStep(
+        "turning",
+        "1 · A turn: physics vs learning",
+        "The aircraft is about to turn back (180°). Physics (grey dots) can only continue "
+        "straight; the learned models have seen thousands of turns at this airport and bend "
+        "with it. Press Play to watch the turn happen.",
+    ),
+    TourStep(
+        "climbing",
+        "2 · Take-off and climb",
+        "The aircraft is taking off again after a lap of the pattern. In the next two minutes "
+        "it climbs about 450 m and turns left onto the next leg. Physics keeps the heading "
+        "and misses the turn; the learned models predict both the turn and the climb "
+        "(altitude profile, right).",
+    ),
+    TourStep(
+        "circuits",
+        "3 · Training circuits",
+        "This aircraft flies lap after lap of the traffic pattern: take off, fly the "
+        "rectangle around the runway, touch down, take off again (touch-and-go, typical of "
+        "flight training). The models learned this pattern from the data alone, with no map "
+        "of the airport. Press Play to follow the laps.",
+    ),
+    TourStep(
+        "straight",
+        "4 · When physics wins",
+        "This aircraft crosses over the airport and keeps flying straight. Physics is right; "
+        "the learned models predict a turn, as most aircraft make one here. A single "
+        "prediction is a bet on the most common future.",
+    ),
+    TourStep(
+        "all_fail",
+        "5 · A hard case",
+        "One of the largest errors of the best ensemble. A slow aircraft climbs out past the "
+        "runway end: the models predict the usual turn back towards the airport, but it "
+        "heads away north. The last 11 s cannot tell which, so any single prediction can "
+        "miss; predicting several possible futures is the next step.",
+    ),
+)
+"""The guided tour, in presentation order (about one minute per step)."""
 
 
 def highlights(
