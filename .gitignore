@@ -42,3 +42,6 @@ report/*.pdf
 # Local agent skills (symlinks into .venv; not versioned)
 .claude/
 .agents/
+
+# Local recording of the demo (published on YouTube; too large for git)
+demo video/
