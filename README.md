@@ -44,7 +44,7 @@ More detail: [the report](report/TrajAir_Forecasting_Report.pdf) (method and ana
 
 ## 2. Results at a glance
 
-On the test set (147,485 windows, 233 scenes never used for any choice):
+On the test set (147,485 windows, 233 scenes never used for any choice): 
 
 - **Learning divides the error of physics by almost three:** average displacement error (ADE) goes from 1.835 km (constant velocity) to 0.673 km (MLP).
 - **The learned models reach a plateau.** The MLP and LightGBM are tied; the GRU and the Transformer are slightly worse (+0.010 km, a real but small difference). Reading the 11 s in order or with attention brings no gain over a dense network.
