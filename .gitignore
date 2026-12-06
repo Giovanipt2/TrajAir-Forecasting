@@ -50,3 +50,9 @@ demo video/
 docs/EXECUTION_PLAN.md
 docs/PROJECT_PLAN.md
 docs/TEAM_PLAN.md
+
+# Slides: the compressed deck is versioned; the original Canva export stays local
+slides/*_original.pdf
+
+# Submission archive built by scripts/make_submission.py
+dist/

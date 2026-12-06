@@ -4,7 +4,7 @@ Where will a small aircraft be in the next two minutes? From the last 11 seconds
 
 *Deep Learning module (2IA-3A-DL), IMT Mines Alès · Anne Faury, Richard Chalmers, Sami Nfifi, Giovani Mambrim Leme · December 2026*
 
-**▶ [Demo video](https://youtu.be/2X7luB0-uuU)** · **📄 [Report (PDF, 15 pages)](report/TrajAir_Forecasting_Report.pdf)**
+**▶ [Demo video](https://youtu.be/2X7luB0-uuU)** · **📄 [Report (PDF, 15 pages)](report/TrajAir_Forecasting_Report.pdf)** · **🖥 [Slides (PDF)](slides/TrajAir_Forecasting_Slides.pdf)**
 
 ## Table of contents
 
@@ -177,7 +177,7 @@ The factors were tested in stages on LightGBM and the three networks, under a de
   - the nearest aircraft hurts the MLP (−0.021 km) and the Transformer (−0.017 km);
   - noise augmentation changes nothing beyond ±0.003 km;
   - larger re-tuned networks, with more inputs, do not help either.
-- **Wind:** removing it changed nothing beyond the uncertainty on validation, but it improved every model on the test set. Its useful content is the runway in use, which could be given explicitly. The raw value also identifies the period of a flight, which the models can fit instead.
+- **Wind:** removing it is the only change that helped every model: on these windows it passes the rule for the GRU (+0.019 km) and the Transformer (+0.008 km), and on the test set it improves all four models. Its useful content is the runway in use, which could be given explicitly. The raw value also identifies the period of a flight, which the models can fit instead.
 - **LightGBM:** small gains (+0.004 to +0.008 km) from a longer history, the nearest aircraft or no wind, at the edge of the uncertainty.
 
 ### 7.5 Comparison with published results
@@ -296,10 +296,11 @@ uv run python scripts/run_ablations.py
 │   └── utils/                   device selection, seeding, I/O, environment
 ├── demo/                        Streamlit + Plotly replay app and Plan B export
 ├── notebooks/01_eda.ipynb       exploratory data analysis
-├── scripts/run_ablations.py     staged ablation driver
+├── scripts/                     run_ablations.py (staged ablation driver), make_submission.py (course archive, < 50 MB)
 ├── runs/                        trained runs (configs, metrics, histories, checkpoints)
 ├── results/                     generated result tables (CSV)
 ├── report/                      main.tex, references.bib, generated tables and figures, final PDF
+├── slides/                      the defence slides (PDF)
 ├── docs/                        EDA findings (data decisions with numbers) and diagrams
 ├── tests/                       309 tests (synthetic data, no download needed)
 ├── data/                        TrajAir weeks and window cache (downloaded, git-ignored)
