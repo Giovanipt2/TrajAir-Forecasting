@@ -1,7 +1,7 @@
 r"""Confidence intervals by scene bootstrap.
 
 Each number of the tables comes with two uncertainties: the spread over the training seeds
- (–3.4) and a **95% interval over the evaluated flights**, computed here. It answers
+(``trajair aggregate``) and a **95% interval over the evaluated flights**, computed here. It answers
 "would this result hold with other flights of the same airport?".
 
 **Method.**
